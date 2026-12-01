@@ -9,6 +9,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { ApiErrorDto } from '../common/dto/api-error.dto';
 import { Role } from '../database/models';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 import { SongsService } from './songs.service';
 import { CreateSongDto } from './dto/create-song.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
@@ -45,10 +46,10 @@ export class SongsController {
   create(@Body() dto: CreateSongDto, @CurrentUser() user: UserResponseDto): Promise<SongDetailResponseDto> { return this.songs.create(dto, user.id); }
 
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'List/search songs', description: 'Combine artistId, albumId, category and title search filters. Sort by title or createdAt; results contain safe artist/album metadata, never provider audio URLs or public IDs.' })
   @ApiResponse({ status: 200, type: SongsPageDto, example: { data: [songExample], page: 1, limit: 20, total: 1, totalPages: 1 } })
-  list(@Query() query: ListSongsDto): Promise<SongsPageDto> { return this.songs.list(query); }
+  list(@Query() query: ListSongsDto, @Req() request: PlaybackRequest): Promise<SongsPageDto> { return this.songs.list(query, request.user); }
 
   @Get(':id/stream')
   @UseGuards(PlaybackAuthGuard)
@@ -61,10 +62,10 @@ export class SongsController {
   @ApiResponse({ status: 416, description: 'Unsatisfiable byte range; empty response body.', headers: { 'Content-Range': { schema: { type: 'string', example: 'bytes */12345' } } } })
   @ApiResponse({ status: 502, description: 'Audio provider failed or did not honor the requested range.', type: ApiErrorDto })
   @ApiResponse({ status: 503, description: 'Audio delivery is disabled/not configured.', type: ApiErrorDto })
-  async stream(@Param('id', new ParseUUIDPipe()) id: string, @Query() query: PlaybackQueryDto, @Req() request: PlaybackRequest, @Res() response: Response, @CurrentUser() user: UserResponseDto): Promise<void> {
+  async stream(@Param('id', new ParseUUIDPipe()) id: string, @Query() query: PlaybackQueryDto, @Req() request: PlaybackRequest, @Res() response: Response): Promise<void> {
     response.set({ 'Cache-Control': 'private, no-store, max-age=0', Pragma: 'no-cache', 'Referrer-Policy': 'no-referrer' });
     if (!request.playbackTicket) {
-      const playback = await this.songs.playback(id, user.id);
+      const playback = await this.songs.playback(id, request.user);
       response.set('X-Playback-Expires-At', playback.expiresAt);
       if (query.redirect === 'false') response.status(200).json(playback);
       else response.redirect(302, playback.url);
@@ -73,7 +74,7 @@ export class SongsController {
     const abort = new AbortController(); const cancel = () => abort.abort();
     request.once('aborted', cancel); response.once('close', cancel);
     try {
-      const audio = await this.songs.openStream(id, request.headers.range, request.method === 'HEAD', abort.signal);
+      const audio = await this.songs.openStream(id, request.headers.range, request.method === 'HEAD', abort.signal, request.user, request.playbackSubject);
       response.status(audio.status).set('Content-Type', audio.contentType);
       response.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length, X-Playback-Expires-At');
       if (audio.acceptRanges) response.set('Accept-Ranges', audio.acceptRanges);
@@ -89,11 +90,11 @@ export class SongsController {
   }
 
   @Get(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get safe song details including plain-text lyrics' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: SongDetailResponseDto, example: { ...songExample, lyrics: 'Amazing grace\nHow sweet the sound' } })
-  findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<SongDetailResponseDto> { return this.songs.findOne(id); }
+  findOne(@Param('id', new ParseUUIDPipe()) id: string, @Req() request: PlaybackRequest): Promise<SongDetailResponseDto> { return this.songs.findOne(id, request.user); }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)

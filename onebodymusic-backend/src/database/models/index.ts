@@ -5,6 +5,21 @@ export enum Role { ADMIN = 'ADMIN', MEMBER = 'MEMBER' }
 export enum UserStatus { PENDING = 'PENDING', ACTIVE = 'ACTIVE', SUSPENDED = 'SUSPENDED' }
 export enum PlaylistPublicationStatus { DRAFT = 'DRAFT', PUBLISHED = 'PUBLISHED' }
 export enum PlaylistType { PERSONAL = 'PERSONAL', REHEARSAL = 'REHEARSAL' }
+export enum SongVisibility { PUBLIC = 'PUBLIC', MEMBERS = 'MEMBERS' }
+export enum ChurchMembershipStatus { ACTIVE = 'ACTIVE', SUSPENDED = 'SUSPENDED' }
+
+@Table({ tableName: 'Church', timestamps: true, indexes: [{ name: 'Church_slug_key', fields: ['slug'], unique: true }] })
+export class Church extends Model<InferAttributes<Church>, InferCreationAttributes<Church>> {
+  @PrimaryKey @Default(literal('gen_random_uuid()')) @Column(DataType.UUID)
+  declare id: CreationOptional<string>;
+  @AllowNull(false) @Column(DataType.TEXT) declare name: string;
+  @AllowNull(false) @Column(DataType.TEXT) declare slug: string;
+  @AllowNull(true) @Column(DataType.TEXT) declare description: string | null;
+  @Column(DataType.DATE(3)) declare createdAt: CreationOptional<Date>;
+  @Column(DataType.DATE(3)) declare updatedAt: CreationOptional<Date>;
+  @HasMany(() => Song, 'churchId') declare songs: NonAttribute<Song[]>;
+  @HasMany(() => ChurchMembership, 'churchId') declare memberships: NonAttribute<ChurchMembership[]>;
+}
 
 @DefaultScope(() => ({ attributes: { exclude: ['passwordHash'] } }))
 @Table({ tableName: 'User', timestamps: true, indexes: [{ name: 'User_email_key', fields: ['email'], unique: true }, { name: 'User_role_status_idx', fields: ['role', 'status'], unique: false }, { name: 'User_status_createdAt_idx', fields: ['status', 'createdAt'], unique: false }] })
@@ -59,12 +74,28 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   @HasMany(() => Rehearsal, 'createdById')
   declare rehearsals: NonAttribute<Rehearsal[]>;
 
+  @HasMany(() => ChurchMembership, 'userId')
+  declare churchMemberships: NonAttribute<ChurchMembership[]>;
+
   // Also redact create/unscoped results when serialized; never expose hashes in JSON.
   override toJSON<T extends object = InferAttributes<User>>(): T {
     const values: Record<string, unknown> = { ...this.get({ plain: true }) };
     delete values.passwordHash;
     return values as T;
   }
+}
+
+@Table({ tableName: 'ChurchMembership', timestamps: true, indexes: [{ name: 'ChurchMembership_churchId_userId_key', fields: ['churchId', 'userId'], unique: true }, { name: 'ChurchMembership_userId_status_idx', fields: ['userId', 'status'] }] })
+export class ChurchMembership extends Model<InferAttributes<ChurchMembership>, InferCreationAttributes<ChurchMembership>> {
+  @PrimaryKey @Default(literal('gen_random_uuid()')) @Column(DataType.UUID)
+  declare id: CreationOptional<string>;
+  @ForeignKey(() => Church) @AllowNull(false) @Column(DataType.UUID) declare churchId: string;
+  @ForeignKey(() => User) @AllowNull(false) @Column(DataType.UUID) declare userId: string;
+  @AllowNull(false) @Default(ChurchMembershipStatus.ACTIVE) @Column(DataType.TEXT) declare status: CreationOptional<ChurchMembershipStatus>;
+  @Column(DataType.DATE(3)) declare createdAt: CreationOptional<Date>;
+  @Column(DataType.DATE(3)) declare updatedAt: CreationOptional<Date>;
+  @BelongsTo(() => Church, { foreignKey: 'churchId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }) declare church: NonAttribute<Church>;
+  @BelongsTo(() => User, { foreignKey: 'userId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }) declare user: NonAttribute<User>;
 }
 
 @Table({ tableName: 'Artist', timestamps: true, indexes: [{ name: 'Artist_name_idx', fields: ['name'], unique: false }] })
@@ -151,6 +182,16 @@ export class Song extends Model<InferAttributes<Song>, InferCreationAttributes<S
   @Column(DataType.UUID)
   declare id: CreationOptional<string>;
 
+  @ForeignKey(() => Church)
+  @AllowNull(false)
+  @Column(DataType.UUID)
+  declare churchId: CreationOptional<string>;
+
+  @AllowNull(false)
+  @Default(SongVisibility.MEMBERS)
+  @Column(DataType.TEXT)
+  declare visibility: CreationOptional<SongVisibility>;
+
   @AllowNull(false)
   @Column(DataType.TEXT)
   declare title: string;
@@ -222,6 +263,9 @@ export class Song extends Model<InferAttributes<Song>, InferCreationAttributes<S
 
   @BelongsTo(() => User, { foreignKey: 'uploadedById', onDelete: 'RESTRICT', onUpdate: 'CASCADE' })
   declare uploadedBy: NonAttribute<User>;
+
+  @BelongsTo(() => Church, { foreignKey: 'churchId', onDelete: 'RESTRICT', onUpdate: 'CASCADE' })
+  declare church: NonAttribute<Church>;
 
   @HasMany(() => SongFeaturedArtist, 'songId')
   declare featuredCredits: NonAttribute<SongFeaturedArtist[]>;
@@ -435,4 +479,4 @@ export function featuredArtists(song: Song): { id: string; name: string }[] {
   return (song.featuredCredits ?? []).map(credit => ({ id: credit.artist.id, name: credit.artist.name }));
 }
 
-export const DATABASE_MODELS = [User, Artist, Album, Song, Playlist, PlaylistSong, Rehearsal, MediaAsset, SongFeaturedArtist];
+export const DATABASE_MODELS = [Church, User, ChurchMembership, Artist, Album, Song, Playlist, PlaylistSong, Rehearsal, MediaAsset, SongFeaturedArtist];

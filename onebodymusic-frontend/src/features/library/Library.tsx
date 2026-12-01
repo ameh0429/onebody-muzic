@@ -5,7 +5,8 @@ import { Search, ArrowUpRight } from 'lucide-react';
 import { useApi } from '../../lib/query';
 import type { Page, Song, Artist, Album } from '../../lib/types';
 import { Busy, Cover, Empty, Failure, Heading, Pagination, duration } from '../../components/ui';
-export function LibraryTabs() { return <nav className="tabs" aria-label="Music library"><NavLink to="/songs">Songs</NavLink><NavLink to="/artists">Artists</NavLink><NavLink to="/albums">Albums</NavLink></nav>; }
+import { useAuth } from '../auth/AuthProvider';
+export function LibraryTabs() { const { user } = useAuth(); return <nav className="tabs" aria-label="Music library"><NavLink to="/songs">Songs</NavLink>{user && <><NavLink to="/artists">Artists</NavLink><NavLink to="/albums">Albums</NavLink></>}</nav>; }
 export default function Library({ kind = 'songs' }: { kind?: 'songs' | 'artists' | 'albums' }) {
   const location = useLocation();
   const deletion = (location.state as { libraryDeletion?: { kind: string; title: string } } | null)?.libraryDeletion;

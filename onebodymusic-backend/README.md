@@ -1,6 +1,6 @@
 # OnebodyMusic backend
 
-NestJS 11 REST API with strict TypeScript, PostgreSQL, Sequelize 6, `sequelize-typescript`, Swagger, and Jest. Requires Node.js 24 (recommended; see `package.json` for supported versions), npm, and PostgreSQL. Member registration, JWT authentication, user administration, artist management, and album management, secure media uploads, and song management/playback are implemented. Other library modules remain deferred.
+NestJS 11 REST API with strict TypeScript, PostgreSQL, Sequelize 6, `sequelize-typescript`, Swagger, and Jest. Requires Node.js 24 (recommended; see `package.json` for supported versions), npm, and PostgreSQL. It supports church discovery and membership, public or members-only music, account administration, artist/album/song management, secure media upload and streaming, playlists, rehearsals, and notifications.
 
 ## Production deployment on Render
 
@@ -97,7 +97,21 @@ Validation errors return `400` and a string array in `message`. Unexpected error
 
 ## Models and migrations
 
-The application models are `User`, `Artist`, `Album`, `Song`, `Playlist`, `PlaylistSong`, `Rehearsal`, and `MediaAsset`. Models use UUID primary and foreign keys, timestamp columns, explicit association aliases, and indexes for foreign keys and common filters. PostgreSQL generates UUID defaults; Sequelize manages `updatedAt` for ORM writes. Direct SQL writers must supply/update timestamps themselves.
+### Church libraries and song visibility
+
+Apply migration `015-churches-and-song-visibility` with `npm run db:migrate` (or
+`npm run db:migrate:prod` after building) before starting this version. It creates
+the original `OnebodyMusic Community` church, assigns existing songs to it as
+`MEMBERS`, and gives existing active accounts membership there to preserve their
+current access. New songs default to members-only visibility.
+
+- `GET /api/v1/churches` and `GET /api/v1/churches/:slug` are public.
+- `GET /api/v1/songs` is public; anonymous requests receive public songs only. Active users also see members-only songs for churches they have joined. Use `churchId` to filter one library.
+- Active accounts join with `POST /api/v1/churches/:id/join`. Account registration still requires administrator approval before sign-in.
+- Administrators create church libraries with `POST /api/v1/churches`; song creation accepts `churchId` and `visibility` (`PUBLIC` or `MEMBERS`).
+- Song details, album song lists, playlists and rehearsal setlists filter members-only songs by membership. Playback rechecks access for each short-lived ticket stream; visitors can request tickets only for public songs.
+
+The application models are `Church`, `ChurchMembership`, `User`, `Artist`, `Album`, `Song`, `Playlist`, `PlaylistSong`, `Rehearsal`, and `MediaAsset`. Models use UUID primary and foreign keys, timestamp columns, explicit association aliases, and indexes for foreign keys and common filters. PostgreSQL generates UUID defaults; Sequelize manages `updatedAt` for ORM writes. Direct SQL writers must supply/update timestamps themselves.
 
 - User email is unique. New users default to `MEMBER`/`PENDING`; playlists default to `PERSONAL`.
 - Referenced users, artists, songs, and rehearsal playlists have restrictive deletion policies.

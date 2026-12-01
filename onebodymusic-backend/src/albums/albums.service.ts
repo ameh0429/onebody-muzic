@@ -2,7 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { ForeignKeyConstraintError, literal, Op, Transaction, UniqueConstraintError, WhereOptions } from 'sequelize';
-import { Album, Artist, Song, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
+import { Album, Artist, ChurchMembership, ChurchMembershipStatus, Role, Song, SongVisibility, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
+import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { CreateAlbumDto, normalizeAlbumTitle } from './dto/create-album.dto';
 import { UpdateAlbumDto } from './dto/update-album.dto';
 import { ListAlbumsDto } from './dto/list-albums.dto';
@@ -34,7 +35,7 @@ export class AlbumsService {
     return { data: rows.map((album) => this.response(album)), page: query.page, limit: query.limit, total: count, totalPages: Math.ceil(count / query.limit) };
   }
 
-  async findOne(id: string): Promise<AlbumDetailResponseDto> { return this.detail(id); }
+  async findOne(id: string, actor?: UserResponseDto): Promise<AlbumDetailResponseDto> { return this.detail(id, undefined, actor); }
 
   async update(id: string, dto: UpdateAlbumDto): Promise<AlbumDetailResponseDto> {
     const changes: { title?: string; artistId?: string; releaseYear?: number; coverImageUrl?: string | null; coverImagePublicId?: string | null } = {};
@@ -80,10 +81,13 @@ export class AlbumsService {
     return album;
   }
 
-  private async detail(id: string, transaction?: Transaction): Promise<AlbumDetailResponseDto> {
-    const album = await this.albums.findByPk(id, { attributes: SONG_COUNT, include: [ARTIST, { model: Song, as: 'songs', separate: true, attributes: ['id', 'title', 'artistId', 'category', 'durationSeconds', 'coverImageUrl'], include: [FEATURED_CREDITS_INCLUDE], order: [['title', 'ASC'], ['id', 'ASC']] }], transaction });
+  private async detail(id: string, transaction?: Transaction, actor?: UserResponseDto): Promise<AlbumDetailResponseDto> {
+    const album = await this.albums.findByPk(id, { attributes: SONG_COUNT, include: [ARTIST, { model: Song, as: 'songs', separate: true, attributes: ['id', 'title', 'artistId', 'category', 'durationSeconds', 'coverImageUrl', 'churchId', 'visibility'], include: [FEATURED_CREDITS_INCLUDE], order: [['title', 'ASC'], ['id', 'ASC']] }], transaction });
     if (!album) throw new NotFoundException('Album not found');
-    return { ...this.response(album), songs: album.songs.map((song) => ({ id: song.id, title: song.title, artistId: song.artistId, featuredArtists: featuredArtists(song), category: song.category, durationSeconds: song.durationSeconds, coverImageUrl: song.coverImageUrl })) };
+    const memberships = !actor || actor.role === Role.ADMIN ? [] : await ChurchMembership.findAll({ where: { userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['churchId'], transaction });
+    const churchIds = new Set(memberships.map(membership => membership.churchId));
+    const songs = !actor || actor.role === Role.ADMIN ? album.songs : album.songs.filter(song => song.visibility === SongVisibility.PUBLIC || churchIds.has(song.churchId));
+    return { ...this.response(album), songCount: songs.length, songs: songs.map((song) => ({ id: song.id, title: song.title, artistId: song.artistId, featuredArtists: featuredArtists(song), category: song.category, durationSeconds: song.durationSeconds, coverImageUrl: song.coverImageUrl })) };
   }
 
   private response(album: Album): AlbumResponseDto {

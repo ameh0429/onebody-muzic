@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiResponse, ApiTags } 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { Role } from '../database/models';
 import { ApiErrorDto } from '../common/dto/api-error.dto';
 import { AlbumsService } from './albums.service';
@@ -41,7 +43,7 @@ export class AlbumsController {
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: AlbumDetailResponseDto })
   @ApiResponse({ status: 404, description: 'Album not found.', type: ApiErrorDto })
-  findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<AlbumDetailResponseDto> { return this.albums.findOne(id); }
+  findOne(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<AlbumDetailResponseDto> { return this.albums.findOne(id, user); }
 
   @Patch(':id')
   @Roles(Role.ADMIN)

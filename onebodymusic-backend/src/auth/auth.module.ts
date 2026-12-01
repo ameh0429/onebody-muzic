@@ -11,6 +11,7 @@ import { AuthService } from './auth.service';
 import { AuthRepository } from './auth.repository';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from './guards/optional-jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { JWT_AUDIENCE, JWT_ISSUER } from './auth.constants';
 
@@ -27,7 +28,7 @@ import { JWT_AUDIENCE, JWT_ISSUER } from './auth.constants';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthRateLimitGuard, AuthRateLimitStore, AuthService, AuthRepository, JwtStrategy, JwtAuthGuard, RolesGuard],
-  exports: [AuthRateLimitStore, AuthRateLimitGuard, JwtAuthGuard, RolesGuard, AuthService],
+  providers: [AuthRateLimitGuard, AuthRateLimitStore, AuthService, AuthRepository, JwtStrategy, JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard],
+  exports: [AuthRateLimitStore, AuthRateLimitGuard, JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard, AuthService],
 })
 export class AuthModule {}
