@@ -1,5 +1,6 @@
 import { up as retireEmailUp, down as retireEmailDown } from './migrations/014-retire-email-notifications';
 import { up as churchesUp, down as churchesDown } from './migrations/015-churches-and-song-visibility';
+import { up as churchBrandingUp, down as churchBrandingDown } from './migrations/016-church-logos-and-archive';
 import { up as emailUp, down as emailDown } from './migrations/013-email-notifications';
 import { up as notificationsUp, down as notificationsDown } from './migrations/012-notifications';
 import { up as featuredUp, down as featuredDown } from './migrations/011-song-featured-artists';
@@ -66,7 +67,8 @@ export function createMigrator(database: Sequelize): Umzug<Sequelize> {
     }, { name: '012-notifications', up: ({ context }) => notificationsUp(context), down: ({ context }) => notificationsDown(context) },
       { name: '013-email-notifications', up: ({ context }) => emailUp(context), down: ({ context }) => emailDown(context) },
       { name: '014-retire-email-notifications', up: ({ context }) => retireEmailUp(context), down: ({ context }) => retireEmailDown(context) },
-      { name: '015-churches-and-song-visibility', up: ({ context }) => churchesUp(context), down: ({ context }) => churchesDown(context) }],
+      { name: '015-churches-and-song-visibility', up: ({ context }) => churchesUp(context), down: ({ context }) => churchesDown(context) },
+      { name: '016-church-logos-and-archive', up: ({ context }) => churchBrandingUp(context), down: ({ context }) => churchBrandingDown(context) }],
     storage: new SequelizeStorage({ sequelize: database, tableName: 'SequelizeMeta' }),
     logger: undefined,
   });

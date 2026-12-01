@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { CreationAttributes, literal, Op, Transaction } from 'sequelize';
-import { Album, Artist, MediaAsset, MediaKind, MediaStatus, Song, User } from '../database/models';
+import { Album, Artist, Church, MediaAsset, MediaKind, MediaStatus, Song, User } from '../database/models';
 
 @Injectable()
 export class MediaRepository {
-  constructor(@InjectModel(User) private readonly users: typeof User, @InjectModel(MediaAsset) private readonly assets: typeof MediaAsset, @InjectModel(Artist) private readonly artists: typeof Artist, @InjectModel(Album) private readonly albums: typeof Album, @InjectModel(Song) private readonly songs: typeof Song, @InjectConnection() private readonly database: Sequelize) {}
+  constructor(@InjectModel(User) private readonly users: typeof User, @InjectModel(MediaAsset) private readonly assets: typeof MediaAsset, @InjectModel(Artist) private readonly artists: typeof Artist, @InjectModel(Album) private readonly albums: typeof Album, @InjectModel(Song) private readonly songs: typeof Song, @InjectModel(Church) private readonly churches: typeof Church, @InjectConnection() private readonly database: Sequelize) {}
   reserve(values: CreationAttributes<MediaAsset>): Promise<MediaAsset> { return this.assets.create(values); }
   async locked<T>(id: string, work: (asset: MediaAsset, transaction: Transaction) => Promise<T>, skipLocked = false): Promise<T | null> {
     return this.database.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async (transaction) => {
@@ -18,6 +18,7 @@ export class MediaRepository {
     if (asset.kind === MediaKind.AUDIO) return await this.songs.count({ where: { audioPublicId: asset.publicId, audioResourceType: asset.resourceType }, transaction }) > 0;
     const options = { transaction };
     if (await this.users.count({ ...options, where: { profileImageAssetId: asset.id } }) > 0) return true;
+    if (await this.churches.count({ ...options, where: { logoAssetId: asset.id } }) > 0) return true;
     // A transaction owns one pg connection; keep these checks sequential.
     if (await this.artists.count({ ...options, where: { imagePublicId: asset.publicId } }) > 0) return true;
     if (await this.albums.count({ ...options, where: { coverImagePublicId: asset.publicId } }) > 0) return true;

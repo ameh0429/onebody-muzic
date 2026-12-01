@@ -40,7 +40,7 @@ export class MediaController {
 
   @Post('images')
   @UseInterceptors(UploadCapacityInterceptor, MediaFileInterceptor(MediaKind.IMAGE))
-  @ApiOperation({ summary: 'Upload JPEG, PNG, or WebP artwork (ADMIN)', description: 'Select artists, albums, or songs as the destination. Only these fixed namespaces are allowed. Images use public delivery.' })
+  @ApiOperation({ summary: 'Upload JPEG, PNG, or WebP artwork (ADMIN)', description: 'Select artists, albums, songs, or churches as the destination. Only these fixed namespaces are allowed. Images use public delivery.' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['file', 'folder'], properties: { file: { type: 'string', format: 'binary' }, folder: { type: 'string', enum: Object.values(ImageFolder) } } } })
   @ApiResponse({ status: 201, type: MediaResponseDto })

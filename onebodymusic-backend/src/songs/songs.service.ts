@@ -23,8 +23,8 @@ export class SongsService {
 
   async create(dto: CreateSongDto, actorId: string): Promise<SongDetailResponseDto> {
     return this.write(async (transaction) => {
-      const church = dto.churchId ? await Church.findByPk(dto.churchId, { attributes: ['id'], transaction }) : await Church.findOne({ where: { slug: 'onebodymusic' }, attributes: ['id'], transaction });
-      if (!church) throw new NotFoundException('Church not found');
+      const church = dto.churchId ? await Church.findByPk(dto.churchId, { attributes: ['id', 'isArchived'], transaction }) : await Church.findOne({ where: { slug: 'onebodymusic' }, attributes: ['id', 'isArchived'], transaction });
+      if (!church || church.isArchived) throw new NotFoundException('Church not found');
       await this.validateArtistAlbum(dto.artistId, dto.albumId ?? null, transaction);
       await this.validateFeatured(dto.artistId, dto.featuredArtistIds ?? [], transaction);
       const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actorId, transaction);
@@ -47,7 +47,7 @@ export class SongsService {
     const readable = actor?.role === Role.ADMIN ? undefined : actor
       ? `("Song"."visibility" = 'PUBLIC' OR "Song"."churchId" IN (SELECT cm."churchId" FROM "ChurchMembership" cm WHERE cm."userId" = ${this.database.escape(actor.id)} AND cm.status = 'ACTIVE'))`
       : `"Song"."visibility" = 'PUBLIC'`;
-    const filters: WhereOptions<Song> = readable ? { [Op.and]: [where, literal(readable)] } : where;
+    const filters: WhereOptions<Song> = { [Op.and]: [where, literal(`"Song"."churchId" IN (SELECT id FROM "Church" WHERE NOT "isArchived")`), ...(readable ? [literal(readable)] : [])] };
     const { rows, count } = await this.songs.findAndCountAll({ where: filters, attributes: { exclude: ['lyrics'] }, include: INCLUDES, limit: query.limit, offset: (query.page - 1) * query.limit, order: [[query.sortBy, query.sortOrder], ['id', 'ASC']] });
     return { data: rows.map((song) => this.response(song)), page: query.page, limit: query.limit, total: count, totalPages: Math.ceil(count / query.limit) };
   }
@@ -131,13 +131,15 @@ export class SongsService {
     return asset;
   }
   private async assertReadable(song: Song, actor?: UserResponseDto, guestTicket = false): Promise<void> {
+    if (!await Church.findOne({ where: { id: song.churchId, isArchived: false }, attributes: ['id'] })) throw new NotFoundException('Song not found');
     if (song.visibility !== SongVisibility.MEMBERS || actor?.role === Role.ADMIN) return;
     if (guestTicket || !actor || actor.status !== 'ACTIVE') throw new NotFoundException('Song not found');
     const membership = await ChurchMembership.findOne({ where: { churchId: song.churchId, userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['id'] });
     if (!membership) throw new NotFoundException('Song not found');
   }
   private async validateChurch(churchId: string, transaction: Transaction): Promise<void> {
-    if (!await Church.findByPk(churchId, { attributes: ['id'], transaction, lock: transaction.LOCK.KEY_SHARE })) throw new NotFoundException('Church not found');
+    const church = await Church.findByPk(churchId, { attributes: ['id', 'isArchived'], transaction, lock: transaction.LOCK.KEY_SHARE });
+    if (!church || church.isArchived) throw new NotFoundException('Church not found');
   }
 
   private async validateArtistAlbum(artistId: string, albumId: string | null, transaction: Transaction): Promise<void> {

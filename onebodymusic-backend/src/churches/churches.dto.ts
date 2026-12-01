@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 
 export class CreateChurchDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().replace(/\s+/gu, ' ') : value)
@@ -8,9 +8,12 @@ export class CreateChurchDto {
 
   @IsOptional() @IsString() @MaxLength(2000)
   description?: string | null;
+
+  @IsOptional() @IsUUID()
+  logoAssetId?: string | null;
 }
 
 export interface ChurchResponseDto {
-  id: string; name: string; slug: string; description: string | null;
+  id: string; name: string; slug: string; description: string | null; logoImageUrl: string | null; isArchived: boolean;
   songCount: number; memberCount: number; isMember: boolean;
 }

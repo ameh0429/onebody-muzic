@@ -15,6 +15,9 @@ export class Church extends Model<InferAttributes<Church>, InferCreationAttribut
   @AllowNull(false) @Column(DataType.TEXT) declare name: string;
   @AllowNull(false) @Column(DataType.TEXT) declare slug: string;
   @AllowNull(true) @Column(DataType.TEXT) declare description: string | null;
+  @AllowNull(true) @Column(DataType.UUID) declare logoAssetId: string | null;
+  @AllowNull(true) @Column(DataType.TEXT) declare logoImageUrl: string | null;
+  @AllowNull(false) @Default(false) @Column(DataType.BOOLEAN) declare isArchived: CreationOptional<boolean>;
   @Column(DataType.DATE(3)) declare createdAt: CreationOptional<Date>;
   @Column(DataType.DATE(3)) declare updatedAt: CreationOptional<Date>;
   @HasMany(() => Song, 'churchId') declare songs: NonAttribute<Song[]>;

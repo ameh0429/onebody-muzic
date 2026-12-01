@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -33,6 +33,13 @@ export class ChurchesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Create a church (ADMIN)' })
   create(@Body() dto: CreateChurchDto) { return this.churches.create(dto); }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Archive a church and hide it from public browsing (ADMIN)' })
+  archive(@Param('id', new ParseUUIDPipe()) id: string) { return this.churches.archive(id); }
 
   @Post(':id/join')
   @UseGuards(JwtAuthGuard)

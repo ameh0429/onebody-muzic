@@ -16,7 +16,11 @@ export class CreateSongDto {
   visibility?: SongVisibility;
 
   @ApiProperty({ example: 'Amazing Grace', minLength: 1, maxLength: 200 })
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().replace(/\s+/gu, ' ') : value)
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const normalized = value.trim().replace(/\s+/gu, ' ');
+    return normalized ? normalized.charAt(0).toLocaleUpperCase() + normalized.slice(1) : normalized;
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(200)
