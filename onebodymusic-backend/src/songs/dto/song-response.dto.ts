@@ -17,6 +17,10 @@ export class SongAlbumDto {
 export class SongResponseDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
+  @ApiProperty({ format: 'uuid' })
+  churchId!: string;
+  @ApiProperty({ enum: ['PUBLIC', 'MEMBERS'] })
+  visibility!: 'PUBLIC' | 'MEMBERS';
   @ApiProperty({ example: 'Amazing Grace' })
   title!: string;
   @ApiProperty({ format: 'uuid' })

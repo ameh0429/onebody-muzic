@@ -15,9 +15,10 @@ import { SongsModule } from './songs/songs.module';
 import { PlaylistsModule } from './playlists/playlists.module';
 import { RehearsalsModule } from './rehearsals/rehearsals.module';
 import { HealthModule } from './health/health.module';
+import { ChurchesModule } from './churches/churches.module';
 
 @Module({
-  imports: [NotificationsModule, ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnvironment }), DatabaseModule, AuthModule, SessionsModule, UsersModule, ArtistsModule, AlbumsModule, MediaModule, SongsModule, PlaylistsModule, RehearsalsModule, HealthModule],
+  imports: [NotificationsModule, ConfigModule.forRoot({ isGlobal: true, cache: true, validate: validateEnvironment }), DatabaseModule, AuthModule, SessionsModule, UsersModule, ArtistsModule, AlbumsModule, MediaModule, SongsModule, PlaylistsModule, RehearsalsModule, ChurchesModule, HealthModule],
   providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
 })
 export class AppModule {}

@@ -1,10 +1,26 @@
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, ValidateIf, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { SongVisibility } from '../../database/models';
 
 export class CreateSongDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Church whose library will contain the song. Omit for the legacy OnebodyMusic church.' })
+  @IsOptional()
+  @IsUUID()
+  churchId?: string;
+
+  @ApiPropertyOptional({ enum: SongVisibility, default: SongVisibility.MEMBERS, description: 'PUBLIC is available to visitors; MEMBERS requires an active church membership.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^(PUBLIC|MEMBERS)$/u)
+  visibility?: SongVisibility;
+
   @ApiProperty({ example: 'Amazing Grace', minLength: 1, maxLength: 200 })
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().replace(/\s+/gu, ' ') : value)
+  @Transform(({ value }: { value: unknown }) => {
+    if (typeof value !== 'string') return value;
+    const normalized = value.trim().replace(/\s+/gu, ' ');
+    return normalized ? normalized.charAt(0).toLocaleUpperCase() + normalized.slice(1) : normalized;
+  })
   @IsString()
   @MinLength(1)
   @MaxLength(200)

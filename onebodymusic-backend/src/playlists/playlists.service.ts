@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { ForeignKeyConstraintError, literal, Op, Transaction, UniqueConstraintError, WhereOptions } from 'sequelize';
-import { Artist, Playlist, PlaylistPublicationStatus, PlaylistSong, PlaylistType, Role, Song, User, UserStatus, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
+import { Artist, ChurchMembership, ChurchMembershipStatus, Playlist, PlaylistPublicationStatus, PlaylistSong, PlaylistType, Role, Song, SongVisibility, User, UserStatus, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
 import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { CreatePlaylistDto } from './dto/create-playlist.dto';
 import { UpdatePlaylistDto } from './dto/update-playlist.dto';
@@ -10,7 +10,6 @@ import { ListPlaylistsDto } from './dto/list-playlists.dto';
 import { PlaylistDetailResponseDto, PlaylistResponseDto, PlaylistsPageDto } from './dto/playlist-response.dto';
 
 type Actor = Pick<UserResponseDto, 'id' | 'role' | 'status'>;
-const COUNTS = { include: [[literal('(SELECT COUNT(*)::integer FROM "PlaylistSong" AS ps WHERE ps."playlistId" = "Playlist"."id")'), 'songCount'] as [ReturnType<typeof literal>, string]] };
 const MAX_SONGS = 1000;
 
 @Injectable()
@@ -32,7 +31,7 @@ export class PlaylistsService {
     if (query.type) filters.type = query.type;
     if (query.publicationStatus) filters.publicationStatus = query.publicationStatus;
     const visibility: WhereOptions<Playlist> = { [Op.or]: [{ type: PlaylistType.PERSONAL, createdById: actor.id }, { type: PlaylistType.REHEARSAL, ...(actor.role === Role.ADMIN ? {} : { publicationStatus: PlaylistPublicationStatus.PUBLISHED }) }] };
-    const { rows, count } = await this.playlists.findAndCountAll({ where: { [Op.and]: [visibility, filters] }, attributes: COUNTS, limit: query.limit, offset: (query.page - 1) * query.limit, order: [['createdAt', 'DESC'], ['id', 'ASC']] });
+    const { rows, count } = await this.playlists.findAndCountAll({ where: { [Op.and]: [visibility, filters] }, attributes: this.counts(actor), limit: query.limit, offset: (query.page - 1) * query.limit, order: [['createdAt', 'DESC'], ['id', 'ASC']] });
     return { data: rows.map((playlist) => this.response(playlist)), page: query.page, limit: query.limit, total: count, totalPages: Math.ceil(count / query.limit) };
   }
   findOne(id: string, actor: Actor, transaction?: Transaction): Promise<PlaylistDetailResponseDto> { return this.detail(id, actor, transaction); }
@@ -60,8 +59,8 @@ export class PlaylistsService {
       if (current.length + ids.length > MAX_SONGS) throw new ConflictException('Playlist limit is 1000 songs');
       const existing = new Set(current.map((entry) => entry.songId));
       if (ids.some((songId) => existing.has(songId))) throw new ConflictException('Playlist already contains one or more songs');
-      const found = await this.songs.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id'], transaction, lock: transaction.LOCK.KEY_SHARE });
-      if (found.length !== ids.length) throw new NotFoundException('One or more songs were not found');
+      const found = await this.songs.findAll({ where: { id: { [Op.in]: ids } }, attributes: ['id', 'churchId', 'visibility'], transaction, lock: transaction.LOCK.KEY_SHARE });
+      if (found.length !== ids.length || !await this.canReadSongs(found, fresh)) throw new NotFoundException('One or more songs were not found');
       if (current.some((entry, index) => entry.position !== index)) await this.setOrder(id, current, current.map((entry) => entry.songId), transaction);
       await this.entries.bulkCreate(ids.map((songId, index) => ({ playlistId: id, songId, position: current.length + index })), { transaction });
       await this.touch(playlist, transaction); return this.detail(id, fresh, transaction);
@@ -121,10 +120,22 @@ export class PlaylistsService {
   }
   private async touch(playlist: Playlist, transaction: Transaction): Promise<void> { await playlist.update({ updatedAt: new Date() }, { transaction }); }
   private async detail(id: string, actor: Actor, transaction?: Transaction): Promise<PlaylistDetailResponseDto> {
-    const playlist = await this.playlists.findByPk(id, { transaction, attributes: COUNTS }); if (!playlist) throw new NotFoundException('Playlist not found'); this.authorize(playlist, actor, false);
+    const playlist = await this.playlists.findByPk(id, { transaction, attributes: this.counts(actor) }); if (!playlist) throw new NotFoundException('Playlist not found'); this.authorize(playlist, actor, false);
     // Check visibility before reading song contents; no lyrics or provider audio identifiers are selected.
-    const entries = await this.entries.findAll({ where: { playlistId: id }, order: [['position', 'ASC'], ['id', 'ASC']], transaction, include: [{ model: Song, as: 'song', required: true, attributes: ['id', 'title', 'artistId', 'durationSeconds', 'category'], include: [{ model: Artist, as: 'artist', required: true, attributes: ['id', 'name'] }, FEATURED_CREDITS_INCLUDE] }] });
-    return { ...this.response(playlist), songs: entries.map((entry) => ({ songId: entry.songId, position: entry.position, song: { id: entry.song.id, title: entry.song.title, artistId: entry.song.artistId, artistName: entry.song.artist.name, featuredArtists: featuredArtists(entry.song), durationSeconds: entry.song.durationSeconds, category: entry.song.category } })) };
+    const entries = await this.entries.findAll({ where: { playlistId: id }, order: [['position', 'ASC'], ['id', 'ASC']], transaction, include: [{ model: Song, as: 'song', required: true, attributes: ['id', 'title', 'artistId', 'durationSeconds', 'category', 'churchId', 'visibility'], include: [{ model: Artist, as: 'artist', required: true, attributes: ['id', 'name'] }, FEATURED_CREDITS_INCLUDE] }] });
+    const visible = await this.canReadSongs(entries.map(entry => entry.song), actor);
+    const readableEntries = entries.filter((_entry, index) => visible[index]);
+    return { ...this.response(playlist), songCount: readableEntries.length, songs: readableEntries.map((entry) => ({ songId: entry.songId, position: entry.position, song: { id: entry.song.id, title: entry.song.title, artistId: entry.song.artistId, artistName: entry.song.artist.name, featuredArtists: featuredArtists(entry.song), durationSeconds: entry.song.durationSeconds, category: entry.song.category } })) };
+  }
+  private counts(actor: Actor) {
+    const privateFilter = actor.role === Role.ADMIN ? '' : ` AND (s.visibility='PUBLIC' OR s."churchId" IN (SELECT cm."churchId" FROM "ChurchMembership" cm WHERE cm."userId"=${this.database.escape(actor.id)} AND cm.status='ACTIVE'))`;
+    return { include: [[literal(`(SELECT COUNT(*)::integer FROM "PlaylistSong" ps JOIN "Song" s ON s.id=ps."songId" WHERE ps."playlistId"="Playlist".id${privateFilter})`), 'songCount'] as [ReturnType<typeof literal>, string]] };
+  }
+  private async canReadSongs(songs: Array<Pick<Song, 'churchId' | 'visibility'>>, actor: Actor): Promise<boolean[]> {
+    if (actor.role === Role.ADMIN) return songs.map(() => true);
+    const memberships = await ChurchMembership.findAll({ where: { userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['churchId'] });
+    const churchIds = new Set(memberships.map(membership => membership.churchId));
+    return songs.map(song => song.visibility === SongVisibility.PUBLIC || churchIds.has(song.churchId));
   }
   private async write<T>(actor: Actor, work: (fresh: Actor, transaction: Transaction) => Promise<T>): Promise<T> {
     this.active(actor);

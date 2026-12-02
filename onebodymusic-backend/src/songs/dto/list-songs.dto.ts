@@ -5,6 +5,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 export enum SongSortBy { TITLE = 'title', CREATED_AT = 'createdAt' }
 export enum SongSortOrder { ASC = 'ASC', DESC = 'DESC' }
 export class ListSongsDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Restrict results to a church library.' })
+  @IsOptional() @IsUUID()
+  churchId?: string;
   @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 1000000 })
   @Type(() => Number)
   @IsInt()
