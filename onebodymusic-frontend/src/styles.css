@@ -1830,6 +1830,40 @@ a.song-row:hover {
   white-space: nowrap;
 }
 
+.church-play-actions { display: flex; align-items: center; gap: 8px; }
+.church-play-actions .btn { min-height: 40px; padding: 8px 12px; }
+.play-all-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+.church-music-section-heading { justify-content: flex-start; }
+.church-music-section-heading>.subtle { margin-left: auto; }
+@media(max-width:639px) {
+  .church-music-section-heading { flex-wrap: wrap; }
+  .church-music-section-heading>h2 { margin-right: auto; }
+  .church-music-section-heading>.subtle { margin-left: auto; }
+  .church-play-actions { width: 100%; }
+  .church-play-actions .btn { flex: 1; justify-content: center; }
+}
+
+@media(min-width:768px) {
+  .church-music-content {
+    width: 100%;
+    max-width: 1080px;
+    margin-inline: auto;
+  }
+
+  .church-song-row {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 72px 48px 20px;
+    gap: 16px;
+    padding: 14px 18px;
+  }
+
+  .church-song-row>.cover { grid-column: 1; }
+  .church-song-row>.church-song-copy { grid-column: 2; }
+  .church-song-row>.church-song-duration { grid-column: 3; text-align: right; }
+  .church-song-row>.icon-btn { grid-column: 4; justify-self: end; }
+  .church-song-row>.church-song-lock { grid-column: 5; justify-self: center; }
+}
+
 @media(max-width:639px) {
   .church-song-row {
     display: grid;
