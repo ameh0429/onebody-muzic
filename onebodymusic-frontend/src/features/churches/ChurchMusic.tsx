@@ -10,6 +10,7 @@ import { usePlayer } from '../player/PlayerProvider';
 import { Busy, Cover, Empty, Failure, Heading, duration } from '../../components/ui';
 import { creditText } from '../../components/SongCredits';
 import { BrandLogo } from '../../components/BrandLogo';
+import { ThemeToggle } from '../../components/ThemeToggle';
 
 export default function ChurchMusic() {
   const { slug = '' } = useParams();
@@ -51,7 +52,7 @@ export default function ChurchMusic() {
   if (churchQuery.error || !church) return <main className="main-content public-page"><Failure error={churchQuery.error || new Error('Church not found')} retry={() => void churchQuery.refetch()}/></main>;
   const songs = songsQuery.data?.data || [];
   return <main className="main-content public-page">
-    <header className="topbar"><Link to="/churches" className="brand"><BrandLogo/><span>Onebody<span className="font-normal">Music</span></span></Link><div className="topbar-actions"><Link to="/churches" className="public-back"><ArrowLeft size={16}/>All churches</Link>{user ? <Link className="btn secondary" to="/">Member space</Link> : <Link className="btn secondary" to="/login">Sign in</Link>}</div></header>
+    <header className="topbar"><Link to="/churches" className="brand"><BrandLogo/><span>Onebody<span className="font-normal">Music</span></span></Link><div className="topbar-actions"><ThemeToggle/><Link to="/churches" className="public-back"><ArrowLeft size={16}/>All churches</Link>{user ? <Link className="btn secondary" to="/">Member space</Link> : <Link className="btn secondary" to="/login">Sign in</Link>}</div></header>
     <div className="church-music-content">
     <div className="church-profile-heading">{church.logoImageUrl && <img src={church.logoImageUrl} alt={`${church.name} logo`}/>}<Heading eyebrow="CHURCH MUSIC LIBRARY" title={church.name}>{church.description || 'Songs shared by this church community.'}</Heading></div>
     <section className="panel p-5 mb-6 flex flex-wrap items-center justify-between gap-4"><div><strong>{church.memberCount} members</strong><p className="subtle text-sm">Public music can be played by anyone. Members can also access private songs.</p></div>{user?.role === 'ADMIN' || church.isMember ? <span className="pill">{user?.role === 'ADMIN' ? 'Administrator access' : 'You’re a member'}</span> : user ? <button className="btn" disabled={busy} onClick={() => void join()}>{busy ? 'Joining…' : 'Join this church'}<ArrowRight size={18}/></button> : <Link className="btn" to={`/register?church=${encodeURIComponent(church.slug)}`}>Create an account to join<ArrowRight size={18}/></Link>}</section>
