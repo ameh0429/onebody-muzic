@@ -1423,6 +1423,26 @@ a.song-row:hover {
   height: 40px;
 }
 
+.platform-player {
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+.platform-player iframe {
+  display: block;
+  width: min(100%, 480px);
+  min-height: 200px;
+  border: 0;
+  border-radius: 10px;
+  background: #000;
+}
+
+.platform-player > span {
+  display: block;
+  margin-top: 6px;
+}
+
 .player-error {
   width: 100%;
   margin: 0;
