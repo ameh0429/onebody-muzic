@@ -29,11 +29,12 @@ export class SongsService {
       await this.validateArtistAlbum(dto.artistId, dto.albumId ?? null, transaction);
       await this.validateFeatured(dto.artistId, dto.featuredArtistIds ?? [], transaction);
       const source = dto.audioSource ?? SongAudioSource.UPLOAD;
+      if (source === SongAudioSource.UPLOAD && dto.durationSeconds !== undefined) throw new BadRequestException('Uploaded-song duration is read from its audio file');
       const external = source === SongAudioSource.PLATFORM ? parseMusicLink(dto.externalUrl ?? '') : null;
       const audio = source === SongAudioSource.UPLOAD ? await this.asset(dto.audioAssetId ?? '', MediaKind.AUDIO, actorId, transaction) : null;
       if (audio) await this.assertUnusedAudio(audio, transaction);
       const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actorId, transaction) : null;
-      const song = await this.songs.create({ title: dto.title, churchId: church.id, visibility: dto.visibility ?? SongVisibility.MEMBERS, artistId: dto.artistId, albumId: dto.albumId ?? null, category: dto.category ?? null, lyrics: dto.lyrics ?? null, audioSource: source, audioAssetId: audio?.id ?? null, audioPublicId: audio?.publicId ?? null, audioResourceType: audio?.resourceType ?? null, durationSeconds: audio ? this.duration(audio) : null, externalProvider: external?.provider ?? null, externalUrl: external?.url ?? null, externalId: external?.externalId ?? null, uploadedById: actorId, coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null }, { transaction });
+      const song = await this.songs.create({ title: dto.title, churchId: church.id, visibility: dto.visibility ?? SongVisibility.MEMBERS, artistId: dto.artistId, albumId: dto.albumId ?? null, category: dto.category ?? null, lyrics: dto.lyrics ?? null, audioSource: source, audioAssetId: audio?.id ?? null, audioPublicId: audio?.publicId ?? null, audioResourceType: audio?.resourceType ?? null, durationSeconds: audio ? this.duration(audio) : dto.durationSeconds ?? null, externalProvider: external?.provider ?? null, externalUrl: external?.url ?? null, externalId: external?.externalId ?? null, uploadedById: actorId, coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null }, { transaction });
       if (dto.featuredArtistIds?.length) await this.replaceFeatured(song.id, dto.featuredArtistIds, transaction);
       return this.detailResponse(await this.required(song.id, transaction, false, true));
     });
@@ -83,8 +84,10 @@ export class SongsService {
           const link = parseMusicLink(dto.externalUrl ?? '');
           Object.assign(changes, { externalProvider: link.provider, externalUrl: link.url, externalId: link.externalId });
         }
-        Object.assign(changes, { audioSource: SongAudioSource.PLATFORM, audioAssetId: null, audioPublicId: null, audioResourceType: null, durationSeconds: null });
+        const durationSeconds = dto.durationSeconds ?? (song.audioSource === SongAudioSource.PLATFORM && dto.externalUrl === undefined ? song.durationSeconds : null);
+        Object.assign(changes, { audioSource: SongAudioSource.PLATFORM, audioAssetId: null, audioPublicId: null, audioResourceType: null, durationSeconds });
       } else {
+        if (dto.durationSeconds !== undefined) throw new BadRequestException('Uploaded-song duration is read from its audio file');
         if (dto.audioAssetId !== undefined) {
           const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actorId, transaction, oldAudioId);
           await this.assertUnusedAudio(audio, transaction, id);

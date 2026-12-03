@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, ValidateIf, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, IsEnum, IsUrl } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, ValidateIf, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, IsEnum, IsUrl, IsInt, Min, Max } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { SongAudioSource, SongVisibility } from '../../database/models';
 
@@ -8,6 +8,13 @@ export class CreateSongDto {
   @IsOptional()
   @IsEnum(SongAudioSource)
   audioSource?: SongAudioSource;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 86400, description: 'Platform duration in whole seconds. Uploaded-song duration is read from its audio asset.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(86400)
+  durationSeconds?: number;
 
   @ApiPropertyOptional({ format: 'uri', description: 'Public track or video URL from YouTube, Spotify, or Audiomack. Required for PLATFORM source.' })
   @ValidateIf((object: CreateSongDto) => object.audioSource === SongAudioSource.PLATFORM)

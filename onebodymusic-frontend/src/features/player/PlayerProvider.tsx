@@ -1,9 +1,12 @@
 import { creditText } from '../../components/SongCredits';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Pause, Play, RotateCw, SkipBack, SkipForward, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pause, Play, RotateCw, SkipBack, SkipForward, X } from 'lucide-react';
 import { api, message, playbackUrl } from '../../lib/api';
 import type { Song } from '../../lib/types';
+import { PlatformPlayerFrame } from './PlatformPlayerFrame';
+import { rememberSongDuration, hydrateSongDurations } from '../../lib/query';
+import { useAuth } from '../auth/AuthProvider';
 
 interface Player {
   song: Song | null; busy: boolean; error: string;
@@ -11,12 +14,14 @@ interface Player {
   playQueue: (songIds: string[]) => void;
   updateDetails: (song: Song) => void;
   stopIfSelected: (id: string) => void;
+  openPlatformPlayer: () => void;
   stop: () => void; refresh: () => void;
 }
 const Context = createContext<Player | null>(null);
 export function usePlayer() { const value = useContext(Context); if (!value) throw new Error('Player provider missing'); return value; }
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const audio = useRef<HTMLAudioElement>(null); const request = useRef<AbortController | null>(null);
   const generation = useRef(0); const current = useRef<Song | null>(null); const expires = useRef(0);
   const position = useRef(0); const pendingPosition = useRef(0); const retried = useRef(false);
@@ -38,8 +43,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }
   const [length, setLength] = useState(0);
   const [embedVersion, setEmbedVersion] = useState(0);
+  const [embedOpen, setEmbedOpen] = useState(false);
+  const durationWrites = useRef(new Set<string>());
+
+  function reportPlatformDuration(songId: string, seconds: number) {
+    const durationSeconds = Math.ceil(seconds);
+    if (!Number.isFinite(durationSeconds) || durationSeconds < 1 || durationSeconds > 86400) return;
+    rememberSongDuration(songId, durationSeconds);
+    const active = current.current;
+    if (active?.id === songId && active.audioSource === 'PLATFORM' && active.durationSeconds !== durationSeconds) {
+      const updated = { ...active, durationSeconds };
+      current.current = updated; setSong(updated);
+    }
+    if (user?.role === 'ADMIN' && !durationWrites.current.has(songId)) {
+      durationWrites.current.add(songId);
+      void api.patch<Song>(`/songs/${songId}`, { durationSeconds }).then(({ data }) => {
+        const updated = hydrateSongDurations(data);
+        if (current.current?.id === songId) { current.current = updated; setSong(updated); }
+        if (updated.durationSeconds) rememberSongDuration(songId, updated.durationSeconds);
+      }).catch(() => { durationWrites.current.delete(songId); });
+    }
+  }
   function stop() {
     clearQueue(); generation.current++; request.current?.abort(); current.current = null; expires.current = 0;
+    setEmbedOpen(false);
     const element = audio.current; if (element) { element.pause(); element.removeAttribute('src'); element.load(); }
     position.current = 0; pendingPosition.current = 0; retried.current = false;
     setSong(null); setBusy(false); setPlaying(false); setTime(0); setLength(0); setError('');
@@ -55,14 +82,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const version = ++generation.current; request.current?.abort(); const controller = new AbortController(); request.current = controller;
     const changing = current.current?.id !== (typeof target === 'string' ? target : target.id);
     setBusy(true); setError('');
-    if (changing) { current.current = null; setSong(null); setPlaying(false); const element = audio.current; if (element) { element.pause(); element.removeAttribute('src'); element.load(); } position.current = 0; expires.current = 0; setTime(0); retried.current = false; setLength(0); }
+    if (changing) { current.current = null; setSong(null); setPlaying(false); setEmbedOpen(false); const element = audio.current; if (element) { element.pause(); element.removeAttribute('src'); element.load(); } position.current = 0; expires.current = 0; setTime(0); retried.current = false; setLength(0); }
     try {
       const next = typeof target === 'string' ? (await api.get<Song>(`/songs/${target}`, { signal: controller.signal })).data : target;
       if (version !== generation.current) return;
       current.current = next; setSong(next);
       if (next.audioSource === 'PLATFORM') {
         if (!platformEmbedUrl(next)) throw new Error('This platform link is unavailable or unsupported.');
-        setEmbedVersion(value => value + 1); setLength(0); position.current = 0; setTime(0); setPlaying(false);
+        setEmbedVersion(value => value + 1); setEmbedOpen(play); setLength(0); position.current = 0; setTime(0); setPlaying(false);
         return;
       }
       if (!next.hasAudioAsset) throw new Error('Audio is not available for this song. Choose another song to continue.');
@@ -114,17 +141,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [time, length]);
   useEffect(() => {
     document.body.classList.toggle('has-player', !!song || queuePosition.total > 0);
-    return () => document.body.classList.remove('has-player');
-  }, [song, queuePosition.total]);
-  return <Context.Provider value={{ song, busy, error, prepare, playQueue, stop, stopIfSelected: id => { if (current.current?.id === id) stop(); }, updateDetails: next => { if (current.current?.id === next.id) { current.current = next; setSong(next); } }, refresh: () => { const track = current.current; if (track) { retried.current = false; void loadTrack(track, !audio.current?.paused, audio.current && Number.isFinite(audio.current.currentTime) ? audio.current.currentTime : position.current); } } }}>{children}
-    <section className="mini-player" aria-label="Now playing" hidden={!song && !queuePosition.total}>
+    document.body.classList.toggle('has-platform-player', song?.audioSource === 'PLATFORM');
+    document.body.classList.toggle('has-platform-player-expanded', song?.audioSource === 'PLATFORM' && embedOpen);
+    return () => { document.body.classList.remove('has-player'); document.body.classList.remove('has-platform-player'); document.body.classList.remove('has-platform-player-expanded'); };
+  }, [song, queuePosition.total, embedOpen]);
+  const openPlatformPlayer = () => { if (current.current?.audioSource === 'PLATFORM') setEmbedOpen(true); };
+  return <Context.Provider value={{ song, busy, error, prepare, playQueue, stop, openPlatformPlayer, stopIfSelected: id => { if (current.current?.id === id) stop(); }, updateDetails: next => { if (current.current?.id === next.id) { current.current = next; setSong(next); } }, refresh: () => { const track = current.current; if (track) { retried.current = false; void loadTrack(track, !audio.current?.paused, audio.current && Number.isFinite(audio.current.currentTime) ? audio.current.currentTime : position.current); } } }}>{children}
+    <section className={`mini-player${song?.audioSource === 'PLATFORM' ? ' platform-dock' : ''}`} aria-label="Now playing" hidden={!song && !queuePosition.total}>
       {(song || queuePosition.total > 0) && <><div className="player-title">{song ? <Link to={`/songs/${song.id}`}><strong>{song.title}</strong><span>{creditText(song.artist.name, song.featuredArtists)}</span></Link> : <strong>{busy ? 'Loading song…' : 'Song unavailable'}</strong>}</div>
         {queuePosition.total > 0 && <><span className="subtle text-xs" aria-label="Queue position">{queuePosition.index + 1} / {queuePosition.total}</span><button className="icon-btn" aria-label="Previous song" disabled={busy || queuePosition.index === 0} onClick={() => move(-1)}><SkipBack size={20}/></button></>}
+        {song?.audioSource === 'PLATFORM' && <button className="icon-btn" aria-label={embedOpen ? 'Minimize platform player' : 'Show platform player'} aria-expanded={embedOpen} onClick={() => setEmbedOpen(value => !value)}>{embedOpen ? <ChevronDown size={20}/> : <ChevronUp size={20}/>}</button>}
         {song?.audioSource !== 'PLATFORM' && <button className="icon-btn" aria-label={playing ? 'Pause audio' : 'Play audio'} disabled={busy || !song} onClick={() => void toggle()}>{playing ? <Pause size={20}/> : <Play size={20}/>}</button>}
         {queuePosition.total > 0 && <button className="icon-btn" aria-label="Next song" disabled={busy || queuePosition.index >= queuePosition.total - 1} onClick={() => move(1)}><SkipForward size={20}/></button>}
         {song?.audioSource !== 'PLATFORM' && <button className="icon-btn" aria-label="Refresh playback access" disabled={busy} onClick={() => { retried.current = false; const target = song || queue.current.ids[queue.current.index]; if (target) void loadTrack(target, !song || playing, audio.current && Number.isFinite(audio.current.currentTime) ? audio.current.currentTime : position.current); }}><RotateCw size={18}/></button>}
         <button className="icon-btn" aria-label="Close player" onClick={stop}><X size={20}/></button></>}
-      {song?.audioSource === 'PLATFORM' && platformEmbedUrl(song) ? <div className="platform-player"><iframe key={`${song.id}-${embedVersion}`} src={platformEmbedUrl(song)!} title={`${song.title} on ${song.externalProvider}`} allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" allowFullScreen loading="eager" referrerPolicy="strict-origin-when-cross-origin"/><span className="subtle text-xs">Playback provided by {song.externalProvider?.toLowerCase()}. Use the controls in the embedded player.</span></div> : <audio ref={audio} crossOrigin="anonymous" controls preload="none" className="player-native" aria-label="Audio player"
+      {song?.audioSource === 'PLATFORM' && platformEmbedUrl(song) && <div className={`platform-player-dock-content${embedOpen ? ' is-expanded' : ' is-collapsed'}`} aria-hidden={!embedOpen} inert={!embedOpen}><PlatformPlayerFrame key={`${song.id}-${embedVersion}`} song={song} onEnded={() => move(1)} onDuration={seconds => reportPlatformDuration(song.id, seconds)}/></div>}
+      {song?.audioSource !== 'PLATFORM' && <audio ref={audio} crossOrigin="anonymous" controls preload="none" className="player-native" aria-label="Audio player"
         onLoadedMetadata={() => { const element = audio.current; if (!element) return; if (Number.isFinite(element.duration)) setLength(element.duration); if (pendingPosition.current > 0) { element.currentTime = Math.min(pendingPosition.current, Number.isFinite(element.duration) ? element.duration : pendingPosition.current); pendingPosition.current = 0; } }}
         onTimeUpdate={() => { const value = audio.current?.currentTime || 0; position.current = value; setTime(value); }}
         onPlay={() => { const track = current.current; if (track && Date.now() >= expires.current && !retried.current) { retried.current = true; void loadTrack(track, true, position.current); } }}

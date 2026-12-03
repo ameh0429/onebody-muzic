@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, LockKeyhole, Play, Shuffle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api, message } from '../../lib/api';
-import { refresh } from '../../lib/query';
+import { hydrateSongDurations, refresh } from '../../lib/query';
 import type { Church, Page, Song } from '../../lib/types';
 import { useAuth } from '../auth/AuthProvider';
 import { usePlayer } from '../player/PlayerProvider';
@@ -18,7 +18,7 @@ export default function ChurchMusic() {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const churchQuery = useQuery({ queryKey: ['church', slug], queryFn: async ({ signal }) => (await api.get<Church>(`/churches/${encodeURIComponent(slug)}`, { signal })).data });
   const church = churchQuery.data;
-  const songsQuery = useQuery({ queryKey: ['church-songs', church?.id, user?.id], enabled: !!church?.id, queryFn: async ({ signal }) => (await api.get<Page<Song>>(`/songs?churchId=${church!.id}&limit=50&page=1`, { signal })).data });
+  const songsQuery = useQuery({ queryKey: ['church-songs', church?.id, user?.id], enabled: !!church?.id, queryFn: async ({ signal }) => hydrateSongDurations((await api.get<Page<Song>>(`/songs?churchId=${church!.id}&limit=50&page=1`, { signal })).data) });
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState('');
   async function playAll(shuffle: boolean) {

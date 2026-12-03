@@ -1423,24 +1423,62 @@ a.song-row:hover {
   height: 40px;
 }
 
-.platform-player {
+.platform-dock {
+  display: flex;
+}
+
+.platform-dock .mini-platform-open {
+  min-height: 40px;
+  padding: 7px 10px;
+  font-size: .78rem;
+}
+
+.platform-player-dock-content {
+  position: relative;
   flex: 1 0 100%;
   width: 100%;
-  min-width: 0;
+  max-height: 360px;
+  overflow: hidden;
+  padding-top: 8px;
+  opacity: 1;
+  transition: max-height .2s ease, opacity .2s ease, padding .2s ease;
+}
+
+.platform-player-dock-content.is-collapsed {
+  max-height: 0;
+  padding-top: 0;
+  opacity: 0;
+}
+
+.platform-player-dock-content.is-collapsed .platform-player {
+  position: absolute;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  width: min(480px, calc(100vw - 48px));
+  pointer-events: none;
 }
 
 .platform-player iframe {
   display: block;
   width: min(100%, 480px);
-  min-height: 200px;
   border: 0;
   border-radius: 10px;
   background: #000;
 }
 
-.platform-player > span {
-  display: block;
-  margin-top: 6px;
+.provider-youtube iframe {
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  max-height: min(56vh, 350px);
+}
+
+.provider-spotify iframe {
+  height: 152px;
+}
+
+.provider-audiomack iframe {
+  height: 252px;
 }
 
 .player-error {
@@ -1471,6 +1509,40 @@ a.song-row:hover {
 
   .has-player .pwa-prompt {
     bottom: 230px;
+  }
+}
+
+.has-player.has-platform-player:not(.has-platform-player-expanded) .main-content {
+  padding-bottom: 170px;
+}
+
+.has-player.has-platform-player:not(.has-platform-player-expanded) .pwa-prompt {
+  bottom: 170px;
+}
+
+.has-player.has-platform-player-expanded .main-content {
+  padding-bottom: 390px;
+}
+
+.has-player.has-platform-player-expanded .pwa-prompt {
+  bottom: 390px;
+}
+
+@media(min-width:1024px) {
+  .has-player.has-platform-player:not(.has-platform-player-expanded) .main-content {
+    padding-bottom: 135px;
+  }
+
+  .has-player.has-platform-player:not(.has-platform-player-expanded) .pwa-prompt {
+    bottom: 135px;
+  }
+
+  .has-player.has-platform-player-expanded .main-content {
+    padding-bottom: 330px;
+  }
+
+  .has-player.has-platform-player-expanded .pwa-prompt {
+    bottom: 330px;
   }
 }
 
