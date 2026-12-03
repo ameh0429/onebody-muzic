@@ -20,6 +20,15 @@ export class ChurchesService {
 
   async list(userId?: string): Promise<ChurchResponseDto[]> {
     const churches = await this.churches.findAll({ where: { isArchived: false }, order: [['name', 'ASC'], ['id', 'ASC']] });
+    return this.toResponses(churches, userId);
+  }
+
+  async listAll(): Promise<ChurchResponseDto[]> {
+    const churches = await this.churches.findAll({ order: [['name', 'ASC'], ['id', 'ASC']] });
+    return this.toResponses(churches);
+  }
+
+  private async toResponses(churches: Church[], userId?: string): Promise<ChurchResponseDto[]> {
     const memberIds = userId ? new Set((await this.memberships.findAll({ where: { userId, status: ChurchMembershipStatus.ACTIVE }, attributes: ['churchId'] })).map(m => m.churchId)) : new Set<string>();
     return Promise.all(churches.map(async church => ({
       id: church.id, name: church.name, slug: church.slug, description: church.description, logoImageUrl: church.logoImageUrl, isArchived: church.isArchived,
@@ -65,6 +74,18 @@ export class ChurchesService {
     await church.update({ isArchived: true });
     await this.memberships.update({ status: ChurchMembershipStatus.SUSPENDED }, { where: { churchId: id, status: ChurchMembershipStatus.ACTIVE } });
     return { id: church.id, archived: true };
+  }
+
+  async restore(id: string): Promise<{ id: string; archived: boolean }> {
+    return this.database.transaction(async transaction => {
+      const church = await this.churches.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (!church) throw new NotFoundException('Church not found');
+      await church.update({ isArchived: false }, { transaction });
+      await this.memberships.update({ status: ChurchMembershipStatus.ACTIVE }, {
+        where: { churchId: id, status: ChurchMembershipStatus.SUSPENDED }, transaction,
+      });
+      return { id: church.id, archived: false };
+    });
   }
 
   async join(churchId: string, userId: string): Promise<{ churchId: string; status: ChurchMembershipStatus }> {

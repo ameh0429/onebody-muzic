@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, LockKeyhole, Play, Shuffle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api, message } from '../../lib/api';
-import { refresh } from '../../lib/query';
+import { hydrateSongDurations, refresh } from '../../lib/query';
 import type { Church, Page, Song } from '../../lib/types';
 import { useAuth } from '../auth/AuthProvider';
 import { usePlayer } from '../player/PlayerProvider';
@@ -18,7 +18,7 @@ export default function ChurchMusic() {
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const churchQuery = useQuery({ queryKey: ['church', slug], queryFn: async ({ signal }) => (await api.get<Church>(`/churches/${encodeURIComponent(slug)}`, { signal })).data });
   const church = churchQuery.data;
-  const songsQuery = useQuery({ queryKey: ['church-songs', church?.id, user?.id], enabled: !!church?.id, queryFn: async ({ signal }) => (await api.get<Page<Song>>(`/songs?churchId=${church!.id}&limit=50&page=1`, { signal })).data });
+  const songsQuery = useQuery({ queryKey: ['church-songs', church?.id, user?.id], enabled: !!church?.id, queryFn: async ({ signal }) => hydrateSongDurations((await api.get<Page<Song>>(`/songs?churchId=${church!.id}&limit=50&page=1`, { signal })).data) });
   const [queueBusy, setQueueBusy] = useState(false);
   const [queueError, setQueueError] = useState('');
   async function playAll(shuffle: boolean) {
@@ -29,7 +29,7 @@ export default function ChurchMusic() {
       const pages = await Promise.all(Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, index) =>
         api.get<Page<Song>>(`/songs?churchId=${church.id}&limit=50&page=${index + 2}`).then(response => response.data)));
       const allSongs = [first, ...pages].flatMap(page => page.data);
-      const ids = allSongs.filter(song => song.hasAudioAsset).map(song => song.id);
+      const ids = allSongs.filter(song => song.hasAudioAsset || song.audioSource === 'PLATFORM').map(song => song.id);
       if (shuffle) {
         for (let index = ids.length - 1; index > 0; index--) {
           const randomIndex = Math.floor(Math.random() * (index + 1));
@@ -59,7 +59,7 @@ export default function ChurchMusic() {
     {error && <p className="error mb-4" role="alert">{error}</p>}
     <div className="section-heading church-music-section-heading"><h2>Music</h2><div className="church-play-actions"><button className="btn" disabled={queueBusy || player.busy || songsQuery.isPending || !songsQuery.data?.total} onClick={() => void playAll(false)}><Play size={17}/>{queueBusy ? 'Preparing…' : 'Play all'}</button><button className="btn" disabled={queueBusy || player.busy || songsQuery.isPending || !songsQuery.data?.total} onClick={() => void playAll(true)}><Shuffle size={17}/>Shuffle</button></div><span className="subtle text-sm">{songsQuery.data?.total ?? church.songCount} songs available to you</span></div>
     {queueError && <p className="error mb-4" role="alert">{queueError}</p>}
-    {songsQuery.isPending ? <Busy/> : songsQuery.error ? <Failure error={songsQuery.error} retry={() => void songsQuery.refetch()}/> : songs.length === 0 ? <Empty title={church.isMember ? 'No songs yet' : 'No public songs yet'}>{church.isMember ? 'Songs added by this church will appear here.' : 'Join this church to see its members-only songs.'}</Empty> : <div className="panel">{songs.map((song, index) => <div className="song-row church-song-row" key={song.id}><Cover small src={song.coverImageUrl} index={index}/><Link className="church-song-copy" to={`/songs/${song.id}`}><strong>{song.title}</strong><span>{creditText(song.artist.name, song.featuredArtists)}{song.visibility === 'MEMBERS' ? ' · Members' : ''}</span></Link><span className="church-song-duration subtle text-sm">{duration(song.durationSeconds)}</span><button className="icon-btn" aria-label={`Play ${song.title}`} disabled={!song.hasAudioAsset || player.busy} onClick={() => void player.prepare(song, true)}><Play size={19}/></button>{song.visibility === 'MEMBERS' && <LockKeyhole className="church-song-lock" size={16} aria-label="Church members"/>}</div>)}</div>}
+    {songsQuery.isPending ? <Busy/> : songsQuery.error ? <Failure error={songsQuery.error} retry={() => void songsQuery.refetch()}/> : songs.length === 0 ? <Empty title={church.isMember ? 'No songs yet' : 'No public songs yet'}>{church.isMember ? 'Songs added by this church will appear here.' : 'Join this church to see its members-only songs.'}</Empty> : <div className="panel">{songs.map((song, index) => <div className="song-row church-song-row" key={song.id}><Cover small src={song.coverImageUrl} index={index}/><Link className="church-song-copy" to={`/songs/${song.id}`}><strong>{song.title}</strong><span>{creditText(song.artist.name, song.featuredArtists)}{song.visibility === 'MEMBERS' ? ' · Members' : ''}</span></Link><span className="church-song-duration subtle text-sm">{duration(song.durationSeconds)}</span><button className="icon-btn" aria-label={`Play ${song.title}`} disabled={(!song.hasAudioAsset && song.audioSource !== 'PLATFORM') || player.busy} onClick={() => void player.prepare(song, true)}><Play size={19}/></button>{song.visibility === 'MEMBERS' && <LockKeyhole className="church-song-lock" size={16} aria-label="Church members"/>}</div>)}</div>}
     </div>
   </main>;
 }

@@ -6,6 +6,8 @@ export enum UserStatus { PENDING = 'PENDING', ACTIVE = 'ACTIVE', SUSPENDED = 'SU
 export enum PlaylistPublicationStatus { DRAFT = 'DRAFT', PUBLISHED = 'PUBLISHED' }
 export enum PlaylistType { PERSONAL = 'PERSONAL', REHEARSAL = 'REHEARSAL' }
 export enum SongVisibility { PUBLIC = 'PUBLIC', MEMBERS = 'MEMBERS' }
+export enum SongAudioSource { UPLOAD = 'UPLOAD', PLATFORM = 'PLATFORM' }
+export enum MusicPlatform { YOUTUBE = 'YOUTUBE', SPOTIFY = 'SPOTIFY', AUDIOMACK = 'AUDIOMACK' }
 export enum ChurchMembershipStatus { ACTIVE = 'ACTIVE', SUSPENDED = 'SUSPENDED' }
 
 @Table({ tableName: 'Church', timestamps: true, indexes: [{ name: 'Church_slug_key', fields: ['slug'], unique: true }] })
@@ -218,12 +220,29 @@ export class Song extends Model<InferAttributes<Song>, InferCreationAttributes<S
   declare durationSeconds: number | null;
 
   @AllowNull(false)
+  @Default(SongAudioSource.UPLOAD)
   @Column(DataType.TEXT)
-  declare audioPublicId: string;
+  declare audioSource: CreationOptional<SongAudioSource>;
 
-  @AllowNull(false)
+  @AllowNull(true)
   @Column(DataType.TEXT)
-  declare audioResourceType: string;
+  declare externalProvider: MusicPlatform | null;
+
+  @AllowNull(true)
+  @Column(DataType.TEXT)
+  declare externalUrl: string | null;
+
+  @AllowNull(true)
+  @Column(DataType.TEXT)
+  declare externalId: string | null;
+
+  @AllowNull(true)
+  @Column(DataType.TEXT)
+  declare audioPublicId: string | null;
+
+  @AllowNull(true)
+  @Column(DataType.TEXT)
+  declare audioResourceType: string | null;
 
   @AllowNull(true)
   @Column(DataType.TEXT)

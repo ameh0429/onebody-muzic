@@ -3,7 +3,7 @@ import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { Readable } from 'node:stream';
 import { Sequelize } from 'sequelize-typescript';
 import { ForeignKeyConstraintError, literal, Op, Transaction, UniqueConstraintError, WhereOptions } from 'sequelize';
-import { Album, Artist, Church, ChurchMembership, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role, Song, SongFeaturedArtist, SongVisibility, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
+import { Album, Artist, Church, ChurchMembership, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role, Song, SongAudioSource, SongFeaturedArtist, SongVisibility, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
 import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { MediaService } from '../media/media.service';
 import { CloudinaryClient } from '../media/cloudinary.client';
@@ -14,6 +14,7 @@ import { ListSongsDto } from './dto/list-songs.dto';
 import { SongDetailResponseDto, SongResponseDto, SongsPageDto } from './dto/song-response.dto';
 import { PlaybackTicketsService } from './playback-tickets.service';
 import { PlaybackResponseDto } from './dto/playback.dto';
+import { parseMusicLink } from './music-platform';
 
 const INCLUDES = [{ model: Artist, as: 'artist', attributes: ['id', 'name'], required: true }, { model: Album, as: 'album', attributes: ['id', 'title', 'releaseYear'], required: false }, FEATURED_CREDITS_INCLUDE];
 
@@ -27,10 +28,13 @@ export class SongsService {
       if (!church || church.isArchived) throw new NotFoundException('Church not found');
       await this.validateArtistAlbum(dto.artistId, dto.albumId ?? null, transaction);
       await this.validateFeatured(dto.artistId, dto.featuredArtistIds ?? [], transaction);
-      const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actorId, transaction);
-      await this.assertUnusedAudio(audio, transaction);
+      const source = dto.audioSource ?? SongAudioSource.UPLOAD;
+      if (source === SongAudioSource.UPLOAD && dto.durationSeconds !== undefined) throw new BadRequestException('Uploaded-song duration is read from its audio file');
+      const external = source === SongAudioSource.PLATFORM ? parseMusicLink(dto.externalUrl ?? '') : null;
+      const audio = source === SongAudioSource.UPLOAD ? await this.asset(dto.audioAssetId ?? '', MediaKind.AUDIO, actorId, transaction) : null;
+      if (audio) await this.assertUnusedAudio(audio, transaction);
       const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actorId, transaction) : null;
-      const song = await this.songs.create({ title: dto.title, churchId: church.id, visibility: dto.visibility ?? SongVisibility.MEMBERS, artistId: dto.artistId, albumId: dto.albumId ?? null, category: dto.category ?? null, lyrics: dto.lyrics ?? null, audioAssetId: audio.id, audioPublicId: audio.publicId, audioResourceType: audio.resourceType, durationSeconds: this.duration(audio), uploadedById: actorId, coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null }, { transaction });
+      const song = await this.songs.create({ title: dto.title, churchId: church.id, visibility: dto.visibility ?? SongVisibility.MEMBERS, artistId: dto.artistId, albumId: dto.albumId ?? null, category: dto.category ?? null, lyrics: dto.lyrics ?? null, audioSource: source, audioAssetId: audio?.id ?? null, audioPublicId: audio?.publicId ?? null, audioResourceType: audio?.resourceType ?? null, durationSeconds: audio ? this.duration(audio) : dto.durationSeconds ?? null, externalProvider: external?.provider ?? null, externalUrl: external?.url ?? null, externalId: external?.externalId ?? null, uploadedById: actorId, coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null }, { transaction });
       if (dto.featuredArtistIds?.length) await this.replaceFeatured(song.id, dto.featuredArtistIds, transaction);
       return this.detailResponse(await this.required(song.id, transaction, false, true));
     });
@@ -65,7 +69,7 @@ export class SongsService {
         const current = dto.featuredArtistIds ?? (await SongFeaturedArtist.findAll({ where: { songId: id }, transaction })).map(credit => credit.artistId);
         await this.validateFeatured(artistId, current, transaction);
       }
-      const changes: Partial<Pick<Song, 'title' | 'churchId' | 'visibility' | 'artistId' | 'albumId' | 'category' | 'lyrics' | 'audioAssetId' | 'audioPublicId' | 'audioResourceType' | 'durationSeconds' | 'coverAssetId' | 'coverImageUrl' | 'coverImagePublicId'>> = {};
+      const changes: Partial<Pick<Song, 'title' | 'churchId' | 'visibility' | 'artistId' | 'albumId' | 'category' | 'lyrics' | 'audioAssetId' | 'audioPublicId' | 'audioResourceType' | 'durationSeconds' | 'coverAssetId' | 'coverImageUrl' | 'coverImagePublicId' | 'audioSource' | 'externalProvider' | 'externalUrl' | 'externalId'>> = {};
       if (dto.title !== undefined) changes.title = dto.title;
       if (dto.churchId !== undefined) changes.churchId = dto.churchId;
       if (dto.visibility !== undefined) changes.visibility = dto.visibility;
@@ -74,10 +78,24 @@ export class SongsService {
       if (dto.category !== undefined) changes.category = dto.category;
       if (dto.lyrics !== undefined) changes.lyrics = dto.lyrics;
       const oldAudioId = song.audioAssetId; const oldCoverId = song.coverAssetId;
-      if (dto.audioAssetId !== undefined) {
-        const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actorId, transaction, oldAudioId);
-        await this.assertUnusedAudio(audio, transaction, id);
-        Object.assign(changes, { audioAssetId: audio.id, audioPublicId: audio.publicId, audioResourceType: audio.resourceType, durationSeconds: this.duration(audio) });
+      const requestedSource = dto.audioSource ?? (dto.audioAssetId !== undefined ? SongAudioSource.UPLOAD : song.audioSource);
+      if (requestedSource === SongAudioSource.PLATFORM) {
+        if (dto.externalUrl !== undefined || song.audioSource !== SongAudioSource.PLATFORM) {
+          const link = parseMusicLink(dto.externalUrl ?? '');
+          Object.assign(changes, { externalProvider: link.provider, externalUrl: link.url, externalId: link.externalId });
+        }
+        const durationSeconds = dto.durationSeconds ?? (song.audioSource === SongAudioSource.PLATFORM && dto.externalUrl === undefined ? song.durationSeconds : null);
+        Object.assign(changes, { audioSource: SongAudioSource.PLATFORM, audioAssetId: null, audioPublicId: null, audioResourceType: null, durationSeconds });
+      } else {
+        if (dto.durationSeconds !== undefined) throw new BadRequestException('Uploaded-song duration is read from its audio file');
+        if (dto.audioAssetId !== undefined) {
+          const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actorId, transaction, oldAudioId);
+          await this.assertUnusedAudio(audio, transaction, id);
+          Object.assign(changes, { audioAssetId: audio.id, audioPublicId: audio.publicId, audioResourceType: audio.resourceType, durationSeconds: this.duration(audio) });
+        } else if (song.audioSource === SongAudioSource.PLATFORM) {
+          throw new BadRequestException('Choose an uploaded audio file when switching this song to Upload source');
+        }
+        Object.assign(changes, { audioSource: SongAudioSource.UPLOAD, externalProvider: null, externalUrl: null, externalId: null });
       }
       if (dto.coverAssetId !== undefined) {
         const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actorId, transaction, oldCoverId) : null;
@@ -85,7 +103,7 @@ export class SongsService {
       }
       await song.update(changes, { transaction });
       if (dto.featuredArtistIds !== undefined) await this.replaceFeatured(id, dto.featuredArtistIds, transaction);
-      if (oldAudioId && changes.audioAssetId && oldAudioId !== changes.audioAssetId) await this.media.scheduleUnreferenced(oldAudioId, transaction);
+      if (oldAudioId && 'audioAssetId' in changes && oldAudioId !== changes.audioAssetId) await this.media.scheduleUnreferenced(oldAudioId, transaction);
       if (oldCoverId && dto.coverAssetId !== undefined && oldCoverId !== changes.coverAssetId) await this.media.scheduleUnreferenced(oldCoverId, transaction);
       return this.detailResponse(await this.required(id, transaction, false, true));
     });
@@ -125,7 +143,7 @@ export class SongsService {
 
   private async playbackAsset(id: string): Promise<MediaAsset> {
     const song = await this.required(id);
-    if (!song.audioAssetId) throw new ConflictException('Assign a tracked audio asset to this legacy song before playback');
+    if (!song.audioAssetId) throw new ConflictException(song.audioSource === SongAudioSource.PLATFORM ? 'This song is played in its music platform player' : 'Assign a tracked audio asset to this legacy song before playback');
     const asset = await this.assets.findByPk(song.audioAssetId);
     if (!asset || asset.status !== MediaStatus.READY || asset.kind !== MediaKind.AUDIO || asset.folder !== 'onebodymusic/audio' || asset.deliveryType !== 'authenticated' || asset.resourceType !== 'video' || asset.publicId !== song.audioPublicId || asset.resourceType !== song.audioResourceType) throw new ConflictException('Song audio is unavailable');
     return asset;
@@ -195,6 +213,6 @@ export class SongsService {
   private detailResponse(song: Song): SongDetailResponseDto { return { ...this.response(song), lyrics: song.lyrics ?? null }; }
 
   private response(song: Song): SongResponseDto {
-    return { id: song.id, churchId: song.churchId, visibility: song.visibility, title: song.title, artistId: song.artistId, artist: { id: song.artist.id, name: song.artist.name }, featuredArtists: featuredArtists(song), albumId: song.albumId, album: song.album ? { id: song.album.id, title: song.album.title, releaseYear: song.album.releaseYear } : null, category: song.category, durationSeconds: song.durationSeconds, coverImageUrl: song.coverImageUrl, hasAudioAsset: Boolean(song.audioAssetId), createdAt: song.createdAt.toISOString(), updatedAt: song.updatedAt.toISOString() };
+    return { id: song.id, churchId: song.churchId, visibility: song.visibility, title: song.title, artistId: song.artistId, artist: { id: song.artist.id, name: song.artist.name }, featuredArtists: featuredArtists(song), albumId: song.albumId, album: song.album ? { id: song.album.id, title: song.album.title, releaseYear: song.album.releaseYear } : null, category: song.category, durationSeconds: song.durationSeconds, coverImageUrl: song.coverImageUrl, audioSource: song.audioSource, externalProvider: song.externalProvider, externalUrl: song.externalUrl, hasAudioAsset: Boolean(song.audioAssetId), createdAt: song.createdAt.toISOString(), updatedAt: song.updatedAt.toISOString() };
   }
 }

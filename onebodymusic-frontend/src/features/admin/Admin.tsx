@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { UploadCloud, Users, ShieldCheck, Trash2 } from 'lucide-react';
+import { UploadCloud, Users, ShieldCheck, Archive, RotateCcw } from 'lucide-react';
 import { useApi, refresh } from '../../lib/query';
 import { api, message } from '../../lib/api';
 import { useAuth } from '../auth/AuthProvider';
@@ -12,7 +12,7 @@ export default function Admin() { const { user } = useAuth(); const [status, set
 }
 
 function ChurchSetup() {
-  const churches = useApi<Church[]>('/churches'); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [saved, setSaved] = useState('');
+  const churches = useApi<Church[]>('/churches/admin'); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [saved, setSaved] = useState('');
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); const logo = data.get('logo'); setBusy(true); setError(''); setSaved('');
     try {
@@ -29,12 +29,16 @@ function ChurchSetup() {
     catch (cause: unknown) { setError(message(cause)); }
     finally { setBusy(false); }
   }
-  async function archive(church: Church) {
-    if (!confirm(`Archive “${church.name}”? Its public page and songs will no longer be browsable. Songs and membership records will be kept, and members will lose access until the church is restored.`)) return;
+  async function toggleChurch(church: Church) {
+    if (!church.isArchived && !confirm(`Archive “${church.name}”? Its public page and songs will no longer be browsable. Songs and membership records will be kept, and members will lose access until the church is restored.`)) return;
     setBusy(true); setError(''); setSaved('');
-    try { await api.delete(`/churches/${church.id}`); setSaved(`${church.name} archived. Its songs and membership records were kept.`); await refresh(); }
+    try {
+      if (church.isArchived) { await api.post(`/churches/${church.id}/restore`); setSaved(`${church.name} restored. Its members can access the church again.`); }
+      else { await api.delete(`/churches/${church.id}`); setSaved(`${church.name} archived. Its songs and membership records were kept.`); }
+      await refresh();
+    }
     catch (cause: unknown) { setError(message(cause)); }
     finally { setBusy(false); }
   }
-  return <section className="panel p-5 mt-6"><h2>Church libraries</h2><p className="subtle my-2">Create a church for public browsing and its own public or members-only songs.</p>{churches.data?.length ? <ul className="flex flex-col gap-3 my-4">{churches.data.map(church => <li className="flex items-center gap-3" key={church.id}>{church.logoImageUrl ? <img className="church-admin-logo" src={church.logoImageUrl} alt=""/> : <span className="pill">{church.name}</span>}<strong className="min-w-0 flex-1">{church.name}</strong><button type="button" className="btn secondary" disabled={busy} onClick={() => void archive(church)} aria-label={`Archive ${church.name}`}><Trash2 size={16}/>Archive</button></li>)}</ul> : null}<form className="form-stack mt-4" onSubmit={event => void create(event)}><label>Church name<input name="name" required minLength={2} maxLength={160} placeholder="e.g. Onebody Community Church"/></label><label>Description (optional)<textarea name="description" maxLength={2000}/></label><label>Church logo (optional)<input name="logo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"/><span className="subtle text-xs">JPEG, PNG or WebP · up to {Math.round(Number(import.meta.env.VITE_IMAGE_MAX_BYTES || 5242880) / 1048576)} MB</span></label><button className="btn secondary" disabled={busy}>{busy ? 'Creating…' : 'Create church'}</button></form>{error && <p className="error mt-3" role="alert">{error}</p>}{saved && <p className="notice mt-3" role="status">{saved}</p>}</section>;
+  return <section className="panel p-5 mt-6"><h2>Church libraries</h2><p className="subtle my-2">Create a church for public browsing and its own public or members-only songs.</p>{churches.data?.length ? <ul className="flex flex-col gap-3 my-4">{churches.data.map(church => <li className="church-admin-row flex items-center gap-3" key={church.id}>{church.logoImageUrl ? <img className="church-admin-logo" src={church.logoImageUrl} alt=""/> : null}<strong className="min-w-0 flex-1">{church.name}</strong>{church.isArchived && <span className="pill">Archived</span>}<button type="button" className="btn secondary" disabled={busy} onClick={() => void toggleChurch(church)} aria-label={`${church.isArchived ? 'Restore' : 'Archive'} ${church.name}`}>{church.isArchived ? <RotateCcw size={16}/> : <Archive size={16} />}{church.isArchived ? 'Restore' : 'Archive'}</button></li>)}</ul> : null}<form className="form-stack mt-4" onSubmit={event => void create(event)}><label>Church name<input name="name" required minLength={2} maxLength={160} placeholder="e.g. Onebody Community Church"/></label><label>Description (optional)<textarea name="description" maxLength={2000}/></label><label>Church logo (optional)<input name="logo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"/><span className="subtle text-xs">JPEG, PNG or WebP · up to {Math.round(Number(import.meta.env.VITE_IMAGE_MAX_BYTES || 5242880) / 1048576)} MB</span></label><button className="btn secondary" disabled={busy}>{busy ? 'Creating…' : 'Create church'}</button></form>{error && <p className="error mt-3" role="alert">{error}</p>}{saved && <p className="notice mt-3" role="status">{saved}</p>}</section>;
 }

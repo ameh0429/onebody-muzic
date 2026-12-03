@@ -22,6 +22,13 @@ export class ChurchesController {
   @ApiOperation({ summary: 'List churches available for public browsing' })
   list(@Req() request: MaybeAuthenticatedRequest) { return this.churches.list(request.user?.id); }
 
+  @Get('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List active and archived churches for administrators (ADMIN)' })
+  listAdmin() { return this.churches.listAll(); }
+
   @Get(':slug')
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get a church public profile' })
@@ -40,6 +47,13 @@ export class ChurchesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Archive a church and hide it from public browsing (ADMIN)' })
   archive(@Param('id', new ParseUUIDPipe()) id: string) { return this.churches.archive(id); }
+
+  @Post(':id/restore')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Restore an archived church and its suspended memberships (ADMIN)' })
+  restore(@Param('id', new ParseUUIDPipe()) id: string) { return this.churches.restore(id); }
 
   @Post(':id/join')
   @UseGuards(JwtAuthGuard)

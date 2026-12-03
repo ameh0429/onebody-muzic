@@ -1,9 +1,26 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, ValidateIf, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, ValidateIf, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, IsEnum, IsUrl, IsInt, Min, Max } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { SongVisibility } from '../../database/models';
+import { SongAudioSource, SongVisibility } from '../../database/models';
 
 export class CreateSongDto {
+  @ApiPropertyOptional({ enum: SongAudioSource, default: SongAudioSource.UPLOAD, description: 'UPLOAD stores a file; PLATFORM uses an approved provider embed.' })
+  @IsOptional()
+  @IsEnum(SongAudioSource)
+  audioSource?: SongAudioSource;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 86400, description: 'Platform duration in whole seconds. Uploaded-song duration is read from its audio asset.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(86400)
+  durationSeconds?: number;
+
+  @ApiPropertyOptional({ format: 'uri', description: 'Public track or video URL from YouTube, Spotify, or Audiomack. Required for PLATFORM source.' })
+  @ValidateIf((object: CreateSongDto) => object.audioSource === SongAudioSource.PLATFORM)
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  externalUrl?: string;
+
   @ApiPropertyOptional({ format: 'uuid', description: 'Church whose library will contain the song. Omit for the legacy OnebodyMusic church.' })
   @IsOptional()
   @IsUUID()
@@ -53,9 +70,10 @@ export class CreateSongDto {
   @MinLength(1)
   @MaxLength(100)
   category?: string | null;
-  @ApiProperty({ format: 'uuid', description: 'READY authenticated audio MediaAsset uploaded by the acting administrator. A file can belong to only one song.' })
+  @ApiPropertyOptional({ format: 'uuid', description: 'READY authenticated audio MediaAsset. Required for UPLOAD source.' })
+  @ValidateIf((object: CreateSongDto) => object.audioSource !== SongAudioSource.PLATFORM)
   @IsUUID()
-  audioAssetId!: string;
+  audioAssetId?: string;
   @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'Optional READY image MediaAsset in onebodymusic/songs.' })
   @IsOptional()
   @IsUUID()
