@@ -1,4 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { MusicPlatform, SongAudioSource } from '../../database/models';
 
 export class SongArtistDto {
   @ApiProperty({ format: 'uuid' })
@@ -39,6 +40,12 @@ export class SongResponseDto {
   durationSeconds!: number | null;
   @ApiProperty({ type: String, nullable: true })
   coverImageUrl!: string | null;
+  @ApiProperty({ enum: SongAudioSource })
+  audioSource!: SongAudioSource;
+  @ApiPropertyOptional({ enum: MusicPlatform, nullable: true })
+  externalProvider!: MusicPlatform | null;
+  @ApiPropertyOptional({ type: String, nullable: true, format: 'uri', description: 'Validated provider share link. Playback is hosted by the provider.' })
+  externalUrl!: string | null;
   @ApiProperty({ description: 'False for legacy songs that must be assigned a tracked audio asset before playback.' })
   hasAudioAsset!: boolean;
   @ApiProperty({ format: 'date-time' })
