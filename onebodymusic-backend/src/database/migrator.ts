@@ -3,6 +3,7 @@ import { up as churchesUp, down as churchesDown } from './migrations/015-churche
 import { up as churchBrandingUp, down as churchBrandingDown } from './migrations/016-church-logos-and-archive';
 import { up as externalMusicUp, down as externalMusicDown } from './migrations/017-external-music-links';
 import { up as churchLogoMediaUp, down as churchLogoMediaDown } from './migrations/018-church-logo-media-folder';
+import { up as churchCatalogsUp, down as churchCatalogsDown } from './migrations/019-church-catalogs-and-scoped-roles';
 import { up as emailUp, down as emailDown } from './migrations/013-email-notifications';
 import { up as notificationsUp, down as notificationsDown } from './migrations/012-notifications';
 import { up as featuredUp, down as featuredDown } from './migrations/011-song-featured-artists';
@@ -72,7 +73,8 @@ export function createMigrator(database: Sequelize): Umzug<Sequelize> {
       { name: '015-churches-and-song-visibility', up: ({ context }) => churchesUp(context), down: ({ context }) => churchesDown(context) },
       { name: '016-church-logos-and-archive', up: ({ context }) => churchBrandingUp(context), down: ({ context }) => churchBrandingDown(context) },
       { name: '017-external-music-links', up: ({ context }) => externalMusicUp(context), down: ({ context }) => externalMusicDown(context) },
-      { name: '018-church-logo-media-folder', up: ({ context }) => churchLogoMediaUp(context), down: ({ context }) => churchLogoMediaDown(context) }],
+      { name: '018-church-logo-media-folder', up: ({ context }) => churchLogoMediaUp(context), down: ({ context }) => churchLogoMediaDown(context) },
+      { name: '019-church-catalogs-and-scoped-roles', up: ({ context }) => churchCatalogsUp(context), down: ({ context }) => churchCatalogsDown(context) }],
     storage: new SequelizeStorage({ sequelize: database, tableName: 'SequelizeMeta' }),
     logger: undefined,
   });

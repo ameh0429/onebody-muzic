@@ -57,7 +57,7 @@ export default function Profile() {
       }}/>
 
       <h2 className="mt-5">{user?.name}</h2><p className="subtle mt-1 break-all">{user?.email}</p>
-      <span className="pill my-5">{user?.role === 'ADMIN' ? 'Administrator' : 'Church member'} · Active</span>
+      <span className="pill my-5">{user?.role === 'SUPER_ADMIN' ? 'Super Admin' : user?.isChurchAdmin ? 'Church Admin' : 'Church member'} · Active</span>
       <div className="profile-picture-form">
         <p id="profile-picture-help" className="subtle text-sm">JPEG, PNG or WebP · up to {Math.round(imageLimit / 1048576)} MB.</p>
         {user?.profileImageUrl && <button type="button" className="btn secondary mt-4" disabled={!!busy} onClick={() => void removePicture()}><Trash2 size={18}/>{busy === 'remove' ? 'Removing…' : 'Remove picture'}</button>}
@@ -69,7 +69,7 @@ export default function Profile() {
         <button className="btn" disabled={!!busy}>{busy === 'name' ? 'Saving…' : 'Save profile'}</button>
       </form>
       {error && <p className="error mt-4" role="alert">{error}</p>}{success && <p className="text-accent mt-4" role="status">{success}</p>}
-      {user?.role === 'ADMIN' && <Link className="btn secondary mt-6" to="/admin"><ShieldCheck size={18}/>Admin workspace</Link>}
+      {(user?.role === 'SUPER_ADMIN' || user?.isChurchAdmin) && <Link className="btn secondary mt-6" to="/admin"><ShieldCheck size={18}/>{user?.role === 'SUPER_ADMIN' ? 'Admin workspace' : 'Church admin'}</Link>}
       <NotificationPreferences/>
       <InstallApp/>
       <button className="quiet mt-6" onClick={logout} disabled={!!busy}><LogOut size={18}/>Sign out</button>

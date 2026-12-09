@@ -16,7 +16,7 @@ import { MediaResponseDto } from './dto/media-response.dto';
 @ApiTags('Media')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.ADMIN)
+@Roles(Role.SUPER_ADMIN, Role.MEMBER)
 @ApiResponse({ status: 400, description: 'Missing/empty file, unsafe filename, invalid fields, or UUID.', type: ApiErrorDto })
 @ApiResponse({ status: 401, description: 'Missing or invalid authentication.', type: ApiErrorDto })
 @ApiResponse({ status: 403, description: 'Active ADMIN required.', type: ApiErrorDto })
@@ -36,7 +36,7 @@ export class MediaController {
   @ApiResponse({ status: 413, description: 'Configured audio size limit exceeded.', type: ApiErrorDto })
   @ApiResponse({ status: 415, description: 'Unsupported/mismatched MIME, extension, or signature.', type: ApiErrorDto })
   @ApiResponse({ status: 429, description: 'Upload capacity reached; retry later.', type: ApiErrorDto })
-  uploadAudio(@UploadedFile() file: Express.Multer.File | undefined, @CurrentUser() user: UserResponseDto, @Body() _body: UploadAudioDto): Promise<MediaResponseDto> { return this.media.upload(file, MediaKind.AUDIO, user.id); }
+  uploadAudio(@UploadedFile() file: Express.Multer.File | undefined, @CurrentUser() user: UserResponseDto, @Body() _body: UploadAudioDto): Promise<MediaResponseDto> { return this.media.upload(file, MediaKind.AUDIO, user.id, undefined, user.role); }
 
   @Post('images')
   @UseInterceptors(UploadCapacityInterceptor, MediaFileInterceptor(MediaKind.IMAGE))
@@ -47,7 +47,7 @@ export class MediaController {
   @ApiResponse({ status: 413, description: 'Configured image size limit exceeded.', type: ApiErrorDto })
   @ApiResponse({ status: 415, description: 'Unsupported/mismatched MIME, extension, or signature.', type: ApiErrorDto })
   @ApiResponse({ status: 429, description: 'Upload capacity reached; retry later.', type: ApiErrorDto })
-  uploadImage(@UploadedFile() file: Express.Multer.File | undefined, @CurrentUser() user: UserResponseDto, @Body() dto: UploadImageDto): Promise<MediaResponseDto> { return this.media.upload(file, MediaKind.IMAGE, user.id, dto.folder); }
+  uploadImage(@UploadedFile() file: Express.Multer.File | undefined, @CurrentUser() user: UserResponseDto, @Body() dto: UploadImageDto): Promise<MediaResponseDto> { return this.media.upload(file, MediaKind.IMAGE, user.id, dto.folder, user.role); }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -56,5 +56,5 @@ export class MediaController {
   @ApiResponse({ status: 204, description: 'Provider deletion confirmed or asset already deleted.' })
   @ApiResponse({ status: 404, description: 'Unknown media UUID.', type: ApiErrorDto })
   @ApiResponse({ status: 409, description: 'Media is referenced by library records.', type: ApiErrorDto })
-  remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> { return this.media.remove(id); }
+  remove(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<void> { return this.media.remove(id, user.id, user.role); }
 }

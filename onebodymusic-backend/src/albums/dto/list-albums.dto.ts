@@ -4,6 +4,10 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { normalizeAlbumTitle } from './create-album.dto';
 
 export class ListAlbumsDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  churchId?: string;
   @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 1000000 })
   @Type(() => Number)
   @IsInt()

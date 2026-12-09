@@ -55,7 +55,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const updated = { ...active, durationSeconds };
       current.current = updated; setSong(updated);
     }
-    if (user?.role === 'ADMIN' && !durationWrites.current.has(songId)) {
+    if (user?.role === 'SUPER_ADMIN' && !durationWrites.current.has(songId)) {
       durationWrites.current.add(songId);
       void api.patch<Song>(`/songs/${songId}`, { durationSeconds }).then(({ data }) => {
         const updated = hydrateSongDurations(data);

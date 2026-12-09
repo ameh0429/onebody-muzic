@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!mounted.current || attempt !== version.current) return;
     localStorage.removeItem(LOGOUT_PENDING); queryClient.clear(); apply(data);
   }
-  return <Context.Provider value={{ user, loading, login, logout, update: (next) => { current.current = next; setUser(next); } }}>
+  return <Context.Provider value={{ user, loading, login, logout, update: (next) => { const merged = current.current ? { ...current.current, ...next, isChurchAdmin: next.isChurchAdmin ?? current.current.isChurchAdmin } : next; current.current = merged; setUser(merged); } }}>
     {notice && <div className="notice" role="alert">{notice}<button className="btn secondary" onClick={() => void restore()}>Retry session connection</button></div>}{children}
   </Context.Provider>;
 }

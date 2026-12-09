@@ -35,7 +35,7 @@ export async function seedAdministrator(
   }
   const existing = await User.findOne({ where: { email: settings.ADMIN_EMAIL } });
   if (existing) {
-    if (existing.role !== Role.ADMIN || existing.status !== UserStatus.ACTIVE) {
+    if (existing.role !== Role.SUPER_ADMIN || existing.status !== UserStatus.ACTIVE) {
       throw new Error('Seed email already belongs to an account that is not an active administrator; no changes made.');
     }
     return 'unchanged';
@@ -52,11 +52,11 @@ export async function seedAdministrator(
       where: { email: settings.ADMIN_EMAIL },
       defaults: {
         name: settings.ADMIN_NAME.trim(), email: settings.ADMIN_EMAIL,
-        passwordHash, role: Role.ADMIN, status: UserStatus.ACTIVE,
+        passwordHash, role: Role.SUPER_ADMIN, status: UserStatus.ACTIVE,
       },
       transaction,
     });
-    if (administrator.role !== Role.ADMIN || administrator.status !== UserStatus.ACTIVE) {
+    if (administrator.role !== Role.SUPER_ADMIN || administrator.status !== UserStatus.ACTIVE) {
       throw new Error('Seed email was claimed by another account; no existing account was modified.');
     }
     return created ? 'created' : 'unchanged';

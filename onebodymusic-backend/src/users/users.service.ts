@@ -53,14 +53,14 @@ export class UsersService {
       // Serialize every role/status change across all API instances. Acquire before reading state.
       await this.database.query('SELECT pg_advisory_xact_lock(172932, 2)', { transaction });
       const actor = await this.users.findByPk(actorId, { transaction, lock: transaction.LOCK.UPDATE });
-      if (!actor || actor.role !== Role.ADMIN || actor.status !== UserStatus.ACTIVE) {
+      if (!actor || actor.role !== Role.SUPER_ADMIN || actor.status !== UserStatus.ACTIVE) {
         throw new ForbiddenException('An active administrator is required');
       }
       const target = await this.users.findByPk(targetId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!target) throw new NotFoundException('User not found');
-      const remainsActiveAdmin = (change.role ?? target.role) === Role.ADMIN && (change.status ?? target.status) === UserStatus.ACTIVE;
-      if (target.role === Role.ADMIN && target.status === UserStatus.ACTIVE && !remainsActiveAdmin) {
-        const count = await this.users.count({ where: { role: Role.ADMIN, status: UserStatus.ACTIVE }, transaction });
+      const remainsActiveAdmin = (change.role ?? target.role) === Role.SUPER_ADMIN && (change.status ?? target.status) === UserStatus.ACTIVE;
+      if (target.role === Role.SUPER_ADMIN && target.status === UserStatus.ACTIVE && !remainsActiveAdmin) {
+        const count = await this.users.count({ where: { role: Role.SUPER_ADMIN, status: UserStatus.ACTIVE }, transaction });
         if (count <= 1) throw new ConflictException('Cannot remove the last active administrator');
       }
       await target.update(change, { transaction, fields: change.role !== undefined ? ['role'] : ['status'] });

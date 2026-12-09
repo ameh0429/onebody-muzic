@@ -19,14 +19,14 @@ export class NotificationsService {
   }
   async list(actor: UserResponseDto, page: number) {
     return this.db.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ, readOnly: true }, async transaction => {
-      const replacements = { userId: actor.id, admin: actor.role === 'ADMIN', offset: (page - 1) * 20 };
+      const replacements = { userId: actor.id, admin: actor.role === 'SUPER_ADMIN', offset: (page - 1) * 20 };
       const [counts] = await this.db.query<{ total: number; unreadCount: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE n."readAt" IS NULL)::int AS "unreadCount" FROM "Notification" n WHERE ${VISIBLE_NOTIFICATION}`, { type: QueryTypes.SELECT, replacements, transaction });
       const data = await this.db.query<InboxItem>(`SELECT n.id,n.kind,n.title,n.body,n.href,n."createdAt",n."readAt" FROM "Notification" n WHERE ${VISIBLE_NOTIFICATION} ORDER BY n."createdAt" DESC,n.id DESC LIMIT 20 OFFSET :offset`, { type: QueryTypes.SELECT, replacements, transaction });
       return { data, ...counts!, page, totalPages: Math.ceil(counts!.total / 20) };
     });
   }
   async read(actor: UserResponseDto, id?: string) {
-    const rows = await this.db.query<{ id: string }>(`UPDATE "Notification" n SET "readAt"=coalesce(n."readAt",now()),"pushDone"=true WHERE ${VISIBLE_NOTIFICATION} ${id ? 'AND n.id=:id' : ''} RETURNING n.id`, { type: QueryTypes.SELECT, replacements: { userId: actor.id, admin: actor.role === 'ADMIN', id } });
+    const rows = await this.db.query<{ id: string }>(`UPDATE "Notification" n SET "readAt"=coalesce(n."readAt",now()),"pushDone"=true WHERE ${VISIBLE_NOTIFICATION} ${id ? 'AND n.id=:id' : ''} RETURNING n.id`, { type: QueryTypes.SELECT, replacements: { userId: actor.id, admin: actor.role === 'SUPER_ADMIN', id } });
     if (id && !rows.length) throw new NotFoundException('Notification not found');
     return { updated: rows.length };
   }

@@ -19,7 +19,7 @@ export class PlaylistsService {
   async create(dto: CreatePlaylistDto, actor: Actor): Promise<PlaylistDetailResponseDto> {
     return this.write(actor, async (fresh, transaction) => {
       const type = dto.type ?? PlaylistType.PERSONAL;
-      if (type === PlaylistType.REHEARSAL && fresh.role !== Role.ADMIN) throw new ForbiddenException('Only administrators can create rehearsal playlists');
+      if (type === PlaylistType.REHEARSAL && fresh.role !== Role.SUPER_ADMIN) throw new ForbiddenException('Only administrators can create rehearsal playlists');
       this.validatePublication(type, dto.publicationStatus);
       const playlist = await this.playlists.create({ title: dto.title, description: dto.description ?? null, type, publicationStatus: dto.publicationStatus ?? PlaylistPublicationStatus.DRAFT, createdById: fresh.id }, { transaction });
       return this.detail(playlist.id, fresh, transaction);
@@ -30,7 +30,7 @@ export class PlaylistsService {
     const filters: WhereOptions<Playlist> = {};
     if (query.type) filters.type = query.type;
     if (query.publicationStatus) filters.publicationStatus = query.publicationStatus;
-    const visibility: WhereOptions<Playlist> = { [Op.or]: [{ type: PlaylistType.PERSONAL, createdById: actor.id }, { type: PlaylistType.REHEARSAL, ...(actor.role === Role.ADMIN ? {} : { publicationStatus: PlaylistPublicationStatus.PUBLISHED }) }] };
+    const visibility: WhereOptions<Playlist> = { [Op.or]: [{ type: PlaylistType.PERSONAL, createdById: actor.id }, { type: PlaylistType.REHEARSAL, ...(actor.role === Role.SUPER_ADMIN ? {} : { publicationStatus: PlaylistPublicationStatus.PUBLISHED }) }] };
     const { rows, count } = await this.playlists.findAndCountAll({ where: { [Op.and]: [visibility, filters] }, attributes: this.counts(actor), limit: query.limit, offset: (query.page - 1) * query.limit, order: [['createdAt', 'DESC'], ['id', 'ASC']] });
     return { data: rows.map((playlist) => this.response(playlist)), page: query.page, limit: query.limit, total: count, totalPages: Math.ceil(count / query.limit) };
   }
@@ -95,7 +95,7 @@ export class PlaylistsService {
     this.active(actor);
     if (playlist.type === PlaylistType.PERSONAL) {
       if (playlist.createdById.toLowerCase() !== actor.id.toLowerCase()) throw new ForbiddenException('Personal playlists are private to their owner');
-    } else if (actor.role !== Role.ADMIN && (write || playlist.publicationStatus !== PlaylistPublicationStatus.PUBLISHED)) throw new ForbiddenException('Only published rehearsal playlists are visible to members; only administrators may modify them');
+    } else if (actor.role !== Role.SUPER_ADMIN && (write || playlist.publicationStatus !== PlaylistPublicationStatus.PUBLISHED)) throw new ForbiddenException('Only published rehearsal playlists are visible to members; only administrators may modify them');
   }
   private validatePublication(type: PlaylistType, status: PlaylistPublicationStatus | undefined): void {
     if (type === PlaylistType.PERSONAL && status !== undefined) throw new BadRequestException('Publication status is only available for rehearsal playlists');
@@ -128,14 +128,14 @@ export class PlaylistsService {
     return { ...this.response(playlist), songCount: readableEntries.length, songs: readableEntries.map((entry) => ({ songId: entry.songId, position: entry.position, song: { id: entry.song.id, title: entry.song.title, artistId: entry.song.artistId, artistName: entry.song.artist.name, featuredArtists: featuredArtists(entry.song), durationSeconds: entry.song.durationSeconds, category: entry.song.category } })) };
   }
   private counts(actor: Actor) {
-    const privateFilter = actor.role === Role.ADMIN ? '' : ` AND (s.visibility='PUBLIC' OR s."churchId" IN (SELECT cm."churchId" FROM "ChurchMembership" cm WHERE cm."userId"=${this.database.escape(actor.id)} AND cm.status='ACTIVE'))`;
+    const privateFilter = actor.role === Role.SUPER_ADMIN ? '' : ` AND s."churchId" IN (SELECT cm."churchId" FROM "ChurchMembership" cm WHERE cm."userId"=${this.database.escape(actor.id)} AND cm.status='ACTIVE')`;
     return { include: [[literal(`(SELECT COUNT(*)::integer FROM "PlaylistSong" ps JOIN "Song" s ON s.id=ps."songId" WHERE ps."playlistId"="Playlist".id${privateFilter})`), 'songCount'] as [ReturnType<typeof literal>, string]] };
   }
   private async canReadSongs(songs: Array<Pick<Song, 'churchId' | 'visibility'>>, actor: Actor): Promise<boolean[]> {
-    if (actor.role === Role.ADMIN) return songs.map(() => true);
+    if (actor.role === Role.SUPER_ADMIN) return songs.map(() => true);
     const memberships = await ChurchMembership.findAll({ where: { userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['churchId'] });
     const churchIds = new Set(memberships.map(membership => membership.churchId));
-    return songs.map(song => song.visibility === SongVisibility.PUBLIC || churchIds.has(song.churchId));
+    return songs.map(song => churchIds.has(song.churchId));
   }
   private async write<T>(actor: Actor, work: (fresh: Actor, transaction: Transaction) => Promise<T>): Promise<T> {
     this.active(actor);

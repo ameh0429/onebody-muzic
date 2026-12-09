@@ -22,7 +22,7 @@ import { RehearsalDetailResponseDto, RehearsalsPageDto } from './dto/rehearsal-r
 @Controller({ path: 'rehearsals', version: '1' })
 export class RehearsalsController {
   constructor(private readonly rehearsals: RehearsalsService) {}
-  @Post() @Roles(Role.ADMIN)
+  @Post() @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Schedule a rehearsal (ADMIN)', description: 'Provide combined date/time as scheduledAt with Z or an explicit UTC offset. Publication follows the associated REHEARSAL playlist.' })
   @ApiBody({ type: CreateRehearsalDto }) @ApiResponse({ status: 201, type: RehearsalDetailResponseDto })
   create(@Body() dto: CreateRehearsalDto, @CurrentUser() user: UserResponseDto): Promise<RehearsalDetailResponseDto> { return this.rehearsals.create(dto, user); }
@@ -34,11 +34,11 @@ export class RehearsalsController {
   @ApiOperation({ summary: 'Get rehearsal and playlist songs in playback order', description: 'Song metadata contains no permanent audio URLs; use the authenticated song playback endpoint.' })
   @ApiResponse({ status: 200, type: RehearsalDetailResponseDto })
   findOne(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<RehearsalDetailResponseDto> { return this.rehearsals.findOne(id, user); }
-  @Patch(':id') @Roles(Role.ADMIN) @ApiParam({ name: 'id', format: 'uuid' })
+  @Patch(':id') @Roles(Role.SUPER_ADMIN) @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOperation({ summary: 'Update rehearsal metadata, time or playlist (ADMIN)', description: 'At least one field required. Null clears description. Linked playlist must remain a REHEARSAL playlist; changing it changes publication visibility.' })
   @ApiBody({ type: UpdateRehearsalDto }) @ApiResponse({ status: 200, type: RehearsalDetailResponseDto })
   update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateRehearsalDto, @CurrentUser() user: UserResponseDto): Promise<RehearsalDetailResponseDto> { return this.rehearsals.update(id, dto, user); }
-  @Delete(':id') @Roles(Role.ADMIN) @HttpCode(204) @ApiParam({ name: 'id', format: 'uuid' })
+  @Delete(':id') @Roles(Role.SUPER_ADMIN) @HttpCode(204) @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOperation({ summary: 'Delete rehearsal (ADMIN)', description: 'Preserves the associated playlist, songs, and media.' })
   @ApiResponse({ status: 204, description: 'Rehearsal deleted.' })
   remove(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<void> { return this.rehearsals.remove(id, user); }

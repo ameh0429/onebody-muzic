@@ -26,13 +26,13 @@ export class UsersController {
   constructor(private readonly users: UsersService) {}
 
   @Get()
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'List users (ADMIN)', description: 'Filter by role/status. Deterministic pagination; page defaults to 1 and limit to 20 (maximum 100).' })
   @ApiResponse({ status: 200, type: UsersPageDto })
   list(@Query() query: ListUsersDto): Promise<UsersPageDto> { return this.users.list(query); }
 
   @Patch('me')
-  @Roles(Role.ADMIN, Role.MEMBER)
+  @Roles(Role.SUPER_ADMIN, Role.MEMBER)
   @ApiOperation({ summary: 'Update your own name', description: 'Both active roles may update only their name. Email, password, role, and status fields are rejected.' })
   @ApiBody({ type: UpdateNameDto })
   @ApiResponse({ status: 200, type: UserResponseDto })
@@ -42,7 +42,7 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Get a user (ADMIN)' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 200, type: UserResponseDto })
@@ -50,7 +50,7 @@ export class UsersController {
   findOne(@Param('id', new ParseUUIDPipe()) id: string): Promise<UserResponseDto> { return this.users.findOne(id); }
 
   @Patch(':id/status')
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Approve, suspend, or mark a user pending (ADMIN)', description: 'Cannot change your own status or remove the last active administrator.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: UpdateStatusDto })
@@ -62,7 +62,7 @@ export class UsersController {
   }
 
   @Patch(':id/role')
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN)
   @ApiOperation({ summary: 'Change a user role (ADMIN)', description: 'Cannot change your own role or demote the last active administrator.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: UpdateRoleDto })

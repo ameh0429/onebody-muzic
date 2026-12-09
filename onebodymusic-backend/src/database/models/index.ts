@@ -1,7 +1,7 @@
 import { CreationOptional, InferAttributes, InferCreationAttributes, NonAttribute, literal } from 'sequelize';
 import { AllowNull, BelongsTo, Column, DataType, Default, DefaultScope, ForeignKey, HasMany, Model, PrimaryKey, Table } from 'sequelize-typescript';
 
-export enum Role { ADMIN = 'ADMIN', MEMBER = 'MEMBER' }
+export enum Role { SUPER_ADMIN = 'SUPER_ADMIN', MEMBER = 'MEMBER' }
 export enum UserStatus { PENDING = 'PENDING', ACTIVE = 'ACTIVE', SUSPENDED = 'SUSPENDED' }
 export enum PlaylistPublicationStatus { DRAFT = 'DRAFT', PUBLISHED = 'PUBLISHED' }
 export enum PlaylistType { PERSONAL = 'PERSONAL', REHEARSAL = 'REHEARSAL' }
@@ -9,6 +9,7 @@ export enum SongVisibility { PUBLIC = 'PUBLIC', MEMBERS = 'MEMBERS' }
 export enum SongAudioSource { UPLOAD = 'UPLOAD', PLATFORM = 'PLATFORM' }
 export enum MusicPlatform { YOUTUBE = 'YOUTUBE', SPOTIFY = 'SPOTIFY', AUDIOMACK = 'AUDIOMACK' }
 export enum ChurchMembershipStatus { ACTIVE = 'ACTIVE', SUSPENDED = 'SUSPENDED' }
+export enum ChurchMembershipRole { MEMBER = 'MEMBER', CHURCH_ADMIN = 'CHURCH_ADMIN' }
 
 @Table({ tableName: 'Church', timestamps: true, indexes: [{ name: 'Church_slug_key', fields: ['slug'], unique: true }] })
 export class Church extends Model<InferAttributes<Church>, InferCreationAttributes<Church>> {
@@ -97,18 +98,24 @@ export class ChurchMembership extends Model<InferAttributes<ChurchMembership>, I
   @ForeignKey(() => Church) @AllowNull(false) @Column(DataType.UUID) declare churchId: string;
   @ForeignKey(() => User) @AllowNull(false) @Column(DataType.UUID) declare userId: string;
   @AllowNull(false) @Default(ChurchMembershipStatus.ACTIVE) @Column(DataType.TEXT) declare status: CreationOptional<ChurchMembershipStatus>;
+  @AllowNull(false) @Default(ChurchMembershipRole.MEMBER) @Column(DataType.TEXT) declare role: CreationOptional<ChurchMembershipRole>;
   @Column(DataType.DATE(3)) declare createdAt: CreationOptional<Date>;
   @Column(DataType.DATE(3)) declare updatedAt: CreationOptional<Date>;
   @BelongsTo(() => Church, { foreignKey: 'churchId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }) declare church: NonAttribute<Church>;
   @BelongsTo(() => User, { foreignKey: 'userId', onDelete: 'CASCADE', onUpdate: 'CASCADE' }) declare user: NonAttribute<User>;
 }
 
-@Table({ tableName: 'Artist', timestamps: true, indexes: [{ name: 'Artist_name_idx', fields: ['name'], unique: false }] })
+@Table({ tableName: 'Artist', timestamps: true, indexes: [{ name: 'Artist_name_idx', fields: ['name'], unique: false }, { name: 'Artist_churchId_idx', fields: ['churchId'], unique: false }] })
 export class Artist extends Model<InferAttributes<Artist>, InferCreationAttributes<Artist>> {
   @PrimaryKey
   @Default(literal('gen_random_uuid()'))
   @Column(DataType.UUID)
   declare id: CreationOptional<string>;
+
+  @ForeignKey(() => Church)
+  @AllowNull(false)
+  @Column(DataType.UUID)
+  declare churchId: string;
 
   @AllowNull(false)
   @Column(DataType.TEXT)
@@ -139,12 +146,17 @@ export class Artist extends Model<InferAttributes<Artist>, InferCreationAttribut
   declare songs: NonAttribute<Song[]>;
 }
 
-@Table({ tableName: 'Album', timestamps: true, indexes: [{ name: 'Album_artistId_releaseYear_idx', fields: ['artistId', 'releaseYear'], unique: false }, { name: 'Album_title_idx', fields: ['title'], unique: false }] })
+@Table({ tableName: 'Album', timestamps: true, indexes: [{ name: 'Album_artistId_releaseYear_idx', fields: ['artistId', 'releaseYear'], unique: false }, { name: 'Album_title_idx', fields: ['title'], unique: false }, { name: 'Album_churchId_idx', fields: ['churchId'], unique: false }] })
 export class Album extends Model<InferAttributes<Album>, InferCreationAttributes<Album>> {
   @PrimaryKey
   @Default(literal('gen_random_uuid()'))
   @Column(DataType.UUID)
   declare id: CreationOptional<string>;
+
+  @ForeignKey(() => Church)
+  @AllowNull(false)
+  @Column(DataType.UUID)
+  declare churchId: string;
 
   @AllowNull(false)
   @Column(DataType.TEXT)

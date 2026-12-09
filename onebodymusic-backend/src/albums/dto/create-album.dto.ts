@@ -5,6 +5,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export function normalizeAlbumTitle(value: string): string { return value.trim().replace(/\s+/gu, ' '); }
 
 export class CreateAlbumDto {
+  @ApiProperty({ format: 'uuid', description: 'Church that owns this album.' })
+  @IsUUID()
+  churchId!: string;
+
   @ApiProperty({ example: 'Songs of Praise', minLength: 1, maxLength: 200 })
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? normalizeAlbumTitle(value) : value)
   @IsString()

@@ -17,6 +17,9 @@ export class UserResponseDto {
   @ApiProperty({ enum: Role, example: Role.MEMBER })
   role!: Role;
 
+  @ApiProperty({ type: Boolean, description: 'True when the account administers at least one active church membership.' })
+  isChurchAdmin?: boolean;
+
   @ApiProperty({ enum: UserStatus, example: UserStatus.PENDING })
   status!: UserStatus;
 
