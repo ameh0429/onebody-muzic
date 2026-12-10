@@ -26,7 +26,12 @@ export class HttpExceptionFilter implements ExceptionFilter<unknown> {
         else if (Array.isArray(detail) && detail.every((item: unknown) => typeof item === 'string')) message = detail as string[];
       }
     }
-    if (status >= 500) this.logger.error(`Unhandled server error (${status})`);
+    if (status >= 500) {
+      const type = exception instanceof Error ? exception.name : typeof exception;
+      const code = parent?.code ?? 'n/a';
+      const constraint = parent?.constraint ?? 'n/a';
+      this.logger.error(`Unhandled server error (${status}); type=${type}; databaseCode=${code}; constraint=${constraint}`);
+    }
     const body: ApiErrorDto = {
       statusCode: status,
       error: STATUS_CODES[status] ?? 'Error',

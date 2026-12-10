@@ -67,7 +67,10 @@ export class AuthService {
   }
 
   private async sanitize(user: User): Promise<UserResponseDto> {
-    const isChurchAdmin = user.role !== Role.SUPER_ADMIN && Boolean(await ChurchMembership.findOne({ where: { userId: user.id, status: ChurchMembershipStatus.ACTIVE, role: ChurchMembershipRole.CHURCH_ADMIN }, attributes: ['id'] }));
+    // A pending registration cannot already have active church-admin access.
+    // Avoid a second database read after creating the account so registration
+    // succeeds independently of the membership catalog query.
+    const isChurchAdmin = user.role === Role.SUPER_ADMIN || (user.status === UserStatus.ACTIVE && Boolean(await ChurchMembership.findOne({ where: { userId: user.id, status: ChurchMembershipStatus.ACTIVE, role: ChurchMembershipRole.CHURCH_ADMIN }, attributes: ['id'] })));
     return {
       id: user.id, name: user.name, email: user.email, role: user.role, status: user.status,
       isChurchAdmin: user.role === Role.SUPER_ADMIN || isChurchAdmin,
