@@ -28,6 +28,8 @@ export class AlbumSongDto {
 export class AlbumResponseDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
+  @ApiProperty({ format: 'uuid' })
+  churchId!: string;
   @ApiProperty({ example: 'Songs of Praise' })
   title!: string;
   @ApiProperty({ format: 'uuid' })

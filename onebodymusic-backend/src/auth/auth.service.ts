@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { UniqueConstraintError } from 'sequelize';
 import { argon2id, hash, verify } from 'argon2';
 import { EnvironmentVariables } from '../config/environment';
-import { User, UserStatus } from '../database/models';
+import { ChurchMembership, ChurchMembershipRole, ChurchMembershipStatus, Role, User, UserStatus } from '../database/models';
 import { AuthRepository } from './auth.repository';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -51,7 +51,7 @@ export class AuthService {
       accessToken: await this.jwt.signAsync({ sub: user.id }),
       tokenType: 'Bearer',
       expiresIn: this.config.get('JWT_ACCESS_TOKEN_TTL_SECONDS', { infer: true }),
-      user: this.sanitize(user),
+      user: await this.sanitize(user),
     };
   }
 
@@ -66,9 +66,14 @@ export class AuthService {
     return { accessToken: await this.jwt.signAsync({ sub: id }), tokenType: 'Bearer', expiresIn: this.config.get('JWT_ACCESS_TOKEN_TTL_SECONDS', { infer: true }), user };
   }
 
-  private sanitize(user: User): UserResponseDto {
+  private async sanitize(user: User): Promise<UserResponseDto> {
+    // A pending registration cannot already have active church-admin access.
+    // Avoid a second database read after creating the account so registration
+    // succeeds independently of the membership catalog query.
+    const isChurchAdmin = user.role === Role.SUPER_ADMIN || (user.status === UserStatus.ACTIVE && Boolean(await ChurchMembership.findOne({ where: { userId: user.id, status: ChurchMembershipStatus.ACTIVE, role: ChurchMembershipRole.CHURCH_ADMIN }, attributes: ['id'] })));
     return {
       id: user.id, name: user.name, email: user.email, role: user.role, status: user.status,
+      isChurchAdmin: user.role === Role.SUPER_ADMIN || isChurchAdmin,
       profileImageUrl: user.profileImageUrl ?? null,
       createdAt: user.createdAt.toISOString(), updatedAt: user.updatedAt.toISOString(),
     };

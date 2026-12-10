@@ -7,7 +7,7 @@ import { PlaylistsService } from './playlists.service';
 
 describe('PlaylistsService authorization and atomic ordering', () => {
   const owner = { id: randomUUID(), role: Role.MEMBER, status: UserStatus.ACTIVE };
-  const admin = { id: randomUUID(), role: Role.ADMIN, status: UserStatus.ACTIVE };
+  const admin = { id: randomUUID(), role: Role.SUPER_ADMIN, status: UserStatus.ACTIVE };
   const playlistId = randomUUID(); const songIds = [randomUUID(), randomUUID()];
   let service: PlaylistsService;
   const playlist = { id: playlistId, createdById: owner.id, type: PlaylistType.PERSONAL, publicationStatus: PlaylistPublicationStatus.DRAFT, update: jest.fn(), destroy: jest.fn() };

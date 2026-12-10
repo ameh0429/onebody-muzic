@@ -3,7 +3,7 @@ import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { Readable } from 'node:stream';
 import { Sequelize } from 'sequelize-typescript';
 import { ForeignKeyConstraintError, literal, Op, Transaction, UniqueConstraintError, WhereOptions } from 'sequelize';
-import { Album, Artist, Church, ChurchMembership, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role, Song, SongAudioSource, SongFeaturedArtist, SongVisibility, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
+import { Album, Artist, Church, ChurchMembership, ChurchMembershipRole, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role, Song, SongAudioSource, SongFeaturedArtist, SongVisibility, FEATURED_CREDITS_INCLUDE, featuredArtists } from '../database/models';
 import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { MediaService } from '../media/media.service';
 import { CloudinaryClient } from '../media/cloudinary.client';
@@ -22,19 +22,20 @@ const INCLUDES = [{ model: Artist, as: 'artist', attributes: ['id', 'name'], req
 export class SongsService {
   constructor(@InjectModel(Song) private readonly songs: typeof Song, @InjectModel(Artist) private readonly artists: typeof Artist, @InjectModel(Album) private readonly albums: typeof Album, @InjectModel(MediaAsset) private readonly assets: typeof MediaAsset, @InjectConnection() private readonly database: Sequelize, private readonly media: MediaService, private readonly cloudinary: CloudinaryClient, private readonly gateway: CloudinaryAudioGateway, private readonly tickets: PlaybackTicketsService) {}
 
-  async create(dto: CreateSongDto, actorId: string): Promise<SongDetailResponseDto> {
+  async create(dto: CreateSongDto, actor: UserResponseDto): Promise<SongDetailResponseDto> {
     return this.write(async (transaction) => {
       const church = dto.churchId ? await Church.findByPk(dto.churchId, { attributes: ['id', 'isArchived'], transaction }) : await Church.findOne({ where: { slug: 'onebodymusic' }, attributes: ['id', 'isArchived'], transaction });
       if (!church || church.isArchived) throw new NotFoundException('Church not found');
-      await this.validateArtistAlbum(dto.artistId, dto.albumId ?? null, transaction);
-      await this.validateFeatured(dto.artistId, dto.featuredArtistIds ?? [], transaction);
+      await this.assertChurchAdmin(church.id, actor, transaction);
+      await this.validateArtistAlbum(dto.artistId, dto.albumId ?? null, church.id, transaction);
+      await this.validateFeatured(dto.artistId, dto.featuredArtistIds ?? [], church.id, transaction);
       const source = dto.audioSource ?? SongAudioSource.UPLOAD;
       if (source === SongAudioSource.UPLOAD && dto.durationSeconds !== undefined) throw new BadRequestException('Uploaded-song duration is read from its audio file');
       const external = source === SongAudioSource.PLATFORM ? parseMusicLink(dto.externalUrl ?? '') : null;
-      const audio = source === SongAudioSource.UPLOAD ? await this.asset(dto.audioAssetId ?? '', MediaKind.AUDIO, actorId, transaction) : null;
+      const audio = source === SongAudioSource.UPLOAD ? await this.asset(dto.audioAssetId ?? '', MediaKind.AUDIO, actor.id, transaction) : null;
       if (audio) await this.assertUnusedAudio(audio, transaction);
-      const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actorId, transaction) : null;
-      const song = await this.songs.create({ title: dto.title, churchId: church.id, visibility: dto.visibility ?? SongVisibility.MEMBERS, artistId: dto.artistId, albumId: dto.albumId ?? null, category: dto.category ?? null, lyrics: dto.lyrics ?? null, audioSource: source, audioAssetId: audio?.id ?? null, audioPublicId: audio?.publicId ?? null, audioResourceType: audio?.resourceType ?? null, durationSeconds: audio ? this.duration(audio) : dto.durationSeconds ?? null, externalProvider: external?.provider ?? null, externalUrl: external?.url ?? null, externalId: external?.externalId ?? null, uploadedById: actorId, coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null }, { transaction });
+      const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actor.id, transaction) : null;
+      const song = await this.songs.create({ title: dto.title, churchId: church.id, visibility: dto.visibility ?? SongVisibility.MEMBERS, artistId: dto.artistId, albumId: dto.albumId ?? null, category: dto.category ?? null, lyrics: dto.lyrics ?? null, audioSource: source, audioAssetId: audio?.id ?? null, audioPublicId: audio?.publicId ?? null, audioResourceType: audio?.resourceType ?? null, durationSeconds: audio ? this.duration(audio) : dto.durationSeconds ?? null, externalProvider: external?.provider ?? null, externalUrl: external?.url ?? null, externalId: external?.externalId ?? null, uploadedById: actor.id, coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null }, { transaction });
       if (dto.featuredArtistIds?.length) await this.replaceFeatured(song.id, dto.featuredArtistIds, transaction);
       return this.detailResponse(await this.required(song.id, transaction, false, true));
     });
@@ -48,8 +49,8 @@ export class SongsService {
     if (query.albumId) where.albumId = query.albumId;
     if (query.category) where.category = query.category;
     if (query.search) where.title = { [Op.iLike]: `%${query.search.replace(/[\\%_]/g, '\\$&')}%` };
-    const readable = actor?.role === Role.ADMIN ? undefined : actor
-      ? `("Song"."visibility" = 'PUBLIC' OR "Song"."churchId" IN (SELECT cm."churchId" FROM "ChurchMembership" cm WHERE cm."userId" = ${this.database.escape(actor.id)} AND cm.status = 'ACTIVE'))`
+    const readable = actor?.role === Role.SUPER_ADMIN ? undefined : actor
+      ? `"Song"."churchId" IN (SELECT cm."churchId" FROM "ChurchMembership" cm WHERE cm."userId" = ${this.database.escape(actor.id)} AND cm.status = 'ACTIVE')`
       : `"Song"."visibility" = 'PUBLIC'`;
     const filters: WhereOptions<Song> = { [Op.and]: [where, literal(`"Song"."churchId" IN (SELECT id FROM "Church" WHERE NOT "isArchived")`), ...(readable ? [literal(readable)] : [])] };
     const { rows, count } = await this.songs.findAndCountAll({ where: filters, attributes: { exclude: ['lyrics'] }, include: INCLUDES, limit: query.limit, offset: (query.page - 1) * query.limit, order: [[query.sortBy, query.sortOrder], ['id', 'ASC']] });
@@ -57,17 +58,20 @@ export class SongsService {
   }
   async findOne(id: string, actor?: UserResponseDto): Promise<SongDetailResponseDto> { const song = await this.required(id, undefined, false, true); await this.assertReadable(song, actor); return this.detailResponse(song); }
 
-  async update(id: string, dto: UpdateSongDto, actorId: string): Promise<SongDetailResponseDto> {
+  async update(id: string, dto: UpdateSongDto, actor: UserResponseDto): Promise<SongDetailResponseDto> {
     if (Object.keys(dto).length === 0) throw new BadRequestException('Provide at least one song field');
     return this.write(async (transaction) => {
       const song = await this.required(id, transaction, true);
+      await this.assertChurchAdmin(song.churchId, actor, transaction);
       if (dto.churchId !== undefined) await this.validateChurch(dto.churchId, transaction);
+      const destinationChurchId = dto.churchId ?? song.churchId;
+      if (destinationChurchId !== song.churchId) await this.assertChurchAdmin(destinationChurchId, actor, transaction);
       const artistId = dto.artistId ?? song.artistId;
       const albumId = dto.albumId === undefined ? song.albumId : dto.albumId;
-      await this.validateArtistAlbum(artistId, albumId, transaction);
+      await this.validateArtistAlbum(artistId, albumId, destinationChurchId, transaction);
       if (dto.featuredArtistIds !== undefined || dto.artistId !== undefined) {
         const current = dto.featuredArtistIds ?? (await SongFeaturedArtist.findAll({ where: { songId: id }, transaction })).map(credit => credit.artistId);
-        await this.validateFeatured(artistId, current, transaction);
+        await this.validateFeatured(artistId, current, destinationChurchId, transaction);
       }
       const changes: Partial<Pick<Song, 'title' | 'churchId' | 'visibility' | 'artistId' | 'albumId' | 'category' | 'lyrics' | 'audioAssetId' | 'audioPublicId' | 'audioResourceType' | 'durationSeconds' | 'coverAssetId' | 'coverImageUrl' | 'coverImagePublicId' | 'audioSource' | 'externalProvider' | 'externalUrl' | 'externalId'>> = {};
       if (dto.title !== undefined) changes.title = dto.title;
@@ -89,7 +93,7 @@ export class SongsService {
       } else {
         if (dto.durationSeconds !== undefined) throw new BadRequestException('Uploaded-song duration is read from its audio file');
         if (dto.audioAssetId !== undefined) {
-          const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actorId, transaction, oldAudioId);
+          const audio = await this.asset(dto.audioAssetId, MediaKind.AUDIO, actor.id, transaction, oldAudioId);
           await this.assertUnusedAudio(audio, transaction, id);
           Object.assign(changes, { audioAssetId: audio.id, audioPublicId: audio.publicId, audioResourceType: audio.resourceType, durationSeconds: this.duration(audio) });
         } else if (song.audioSource === SongAudioSource.PLATFORM) {
@@ -98,7 +102,7 @@ export class SongsService {
         Object.assign(changes, { audioSource: SongAudioSource.UPLOAD, externalProvider: null, externalUrl: null, externalId: null });
       }
       if (dto.coverAssetId !== undefined) {
-        const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actorId, transaction, oldCoverId) : null;
+        const cover = dto.coverAssetId ? await this.asset(dto.coverAssetId, MediaKind.IMAGE, actor.id, transaction, oldCoverId) : null;
         Object.assign(changes, { coverAssetId: cover?.id ?? null, coverImagePublicId: cover?.publicId ?? null, coverImageUrl: cover ? this.cloudinary.imageUrl(cover) : null });
       }
       await song.update(changes, { transaction });
@@ -109,9 +113,9 @@ export class SongsService {
     });
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, actor: UserResponseDto): Promise<void> {
     await this.write(async (transaction) => {
-      const song = await this.required(id, transaction, true); await song.destroy({ transaction });
+      const song = await this.required(id, transaction, true); await this.assertChurchAdmin(song.churchId, actor, transaction); await song.destroy({ transaction });
       if (song.audioAssetId) await this.media.scheduleUnreferenced(song.audioAssetId, transaction);
       if (song.coverAssetId) await this.media.scheduleUnreferenced(song.coverAssetId, transaction);
     });
@@ -150,8 +154,9 @@ export class SongsService {
   }
   private async assertReadable(song: Song, actor?: UserResponseDto, guestTicket = false): Promise<void> {
     if (!await Church.findOne({ where: { id: song.churchId, isArchived: false }, attributes: ['id'] })) throw new NotFoundException('Song not found');
-    if (song.visibility !== SongVisibility.MEMBERS || actor?.role === Role.ADMIN) return;
-    if (guestTicket || !actor || actor.status !== 'ACTIVE') throw new NotFoundException('Song not found');
+    if (actor?.role === Role.SUPER_ADMIN) return;
+    if (!actor) { if (song.visibility === SongVisibility.MEMBERS) throw new NotFoundException('Song not found'); return; }
+    if (actor.status !== 'ACTIVE') throw new NotFoundException('Song not found');
     const membership = await ChurchMembership.findOne({ where: { churchId: song.churchId, userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['id'] });
     if (!membership) throw new NotFoundException('Song not found');
   }
@@ -160,20 +165,25 @@ export class SongsService {
     if (!church || church.isArchived) throw new NotFoundException('Church not found');
   }
 
-  private async validateArtistAlbum(artistId: string, albumId: string | null, transaction: Transaction): Promise<void> {
+  private async validateArtistAlbum(artistId: string, albumId: string | null, churchId: string, transaction: Transaction): Promise<void> {
     if (albumId) {
-      const album = await this.albums.findByPk(albumId, { transaction, lock: transaction.LOCK.SHARE });
+      const album = await this.albums.findOne({ where: { id: albumId, churchId }, transaction, lock: transaction.LOCK.SHARE });
       if (!album) throw new NotFoundException('Album not found');
       if (album.artistId.toLowerCase() !== artistId.toLowerCase()) throw new BadRequestException('Album must belong to the selected artist');
     }
-    if (!await this.artists.findByPk(artistId, { attributes: ['id'], transaction, lock: transaction.LOCK.KEY_SHARE })) throw new NotFoundException('Artist not found');
+    if (!await this.artists.findOne({ where: { id: artistId, churchId }, attributes: ['id'], transaction, lock: transaction.LOCK.KEY_SHARE })) throw new NotFoundException('Artist not found');
   }
-  private async validateFeatured(mainId: string, ids: string[], transaction: Transaction): Promise<void> {
+  private async validateFeatured(mainId: string, ids: string[], churchId: string, transaction: Transaction): Promise<void> {
     if (!Array.isArray(ids) || ids.length > 20 || new Set(ids.map(id => id.toLowerCase())).size !== ids.length) throw new BadRequestException('Choose up to 20 distinct featured artists');
     if (ids.some(id => id.toLowerCase() === mainId.toLowerCase())) throw new BadRequestException('The main artist cannot also be a featured artist');
     for (const id of [...ids].sort()) {
-      if (!await this.artists.findByPk(id, { attributes: ['id'], transaction, lock: transaction.LOCK.KEY_SHARE })) throw new NotFoundException('Featured artist not found');
+      if (!await this.artists.findOne({ where: { id, churchId }, attributes: ['id'], transaction, lock: transaction.LOCK.KEY_SHARE })) throw new NotFoundException('Featured artist not found');
     }
+  }
+  private async assertChurchAdmin(churchId: string, actor: UserResponseDto, transaction: Transaction): Promise<void> {
+    if (actor.role === Role.SUPER_ADMIN) return;
+    const membership = await ChurchMembership.findOne({ where: { churchId, userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['id', 'role'], transaction, lock: transaction.LOCK.SHARE });
+    if (membership?.role !== ChurchMembershipRole.CHURCH_ADMIN) throw new ForbiddenException('Church administrator access is required');
   }
   private async replaceFeatured(songId: string, ids: string[], transaction: Transaction): Promise<void> {
     await SongFeaturedArtist.destroy({ where: { songId }, transaction });

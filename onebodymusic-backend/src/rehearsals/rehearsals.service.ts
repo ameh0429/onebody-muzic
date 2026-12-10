@@ -49,10 +49,10 @@ export class RehearsalsService {
     return this.write(actor, async (_fresh, transaction) => { const rehearsal = await this.locked(id, transaction); await rehearsal.destroy({ transaction }); });
   }
   private active(actor: Actor): void { if (actor.status !== UserStatus.ACTIVE) throw new ForbiddenException('Active account required'); }
-  private admin(actor: Actor): void { this.active(actor); if (actor.role !== Role.ADMIN) throw new ForbiddenException('Administrator required'); }
+  private admin(actor: Actor): void { this.active(actor); if (actor.role !== Role.SUPER_ADMIN) throw new ForbiddenException('Administrator required'); }
   private date(value: string): Date { const date = new Date(value); if (!Number.isFinite(date.getTime())) throw new BadRequestException('Invalid scheduledAt timestamp'); return date; }
   private visiblePlaylist(actor: Actor) {
-    return { model: Playlist, as: 'playlist', required: true, attributes: ['id', 'title', 'publicationStatus'], where: { type: PlaylistType.REHEARSAL, ...(actor.role === Role.ADMIN ? {} : { publicationStatus: PlaylistPublicationStatus.PUBLISHED }) } };
+    return { model: Playlist, as: 'playlist', required: true, attributes: ['id', 'title', 'publicationStatus'], where: { type: PlaylistType.REHEARSAL, ...(actor.role === Role.SUPER_ADMIN ? {} : { publicationStatus: PlaylistPublicationStatus.PUBLISHED }) } };
   }
   private async detail(id: string, actor: Actor, transaction: Transaction): Promise<RehearsalDetailResponseDto> {
     this.active(actor);

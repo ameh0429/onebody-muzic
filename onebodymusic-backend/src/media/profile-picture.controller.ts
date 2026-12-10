@@ -21,7 +21,7 @@ class UploadProfilePictureDto {}
 @ApiResponse({ status: 404, description: 'Account no longer exists.', type: ApiErrorDto })
 @ApiResponse({ status: 500, description: 'Unexpected server error.', type: ApiErrorDto })
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(Role.ADMIN, Role.MEMBER)
+@Roles(Role.SUPER_ADMIN, Role.MEMBER)
 @Controller({ path: 'users/me/picture', version: '1' })
 export class ProfilePictureController {
   constructor(private readonly pictures: ProfilePictureService) {}

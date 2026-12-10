@@ -39,11 +39,11 @@ export class SongsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.MEMBER)
   @ApiOperation({ summary: 'Create a song (ADMIN)', description: 'Provide the audio MediaAsset UUID returned by the media upload endpoint. The audio must be READY, authenticated, uploaded by you, and unused. Duration and storage identifiers are resolved server-side.' })
   @ApiBody({ type: CreateSongDto })
   @ApiResponse({ status: 201, type: SongDetailResponseDto, example: { ...songExample, lyrics: 'Amazing grace\nHow sweet the sound' } })
-  create(@Body() dto: CreateSongDto, @CurrentUser() user: UserResponseDto): Promise<SongDetailResponseDto> { return this.songs.create(dto, user.id); }
+  create(@Body() dto: CreateSongDto, @CurrentUser() user: UserResponseDto): Promise<SongDetailResponseDto> { return this.songs.create(dto, user); }
 
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
@@ -98,19 +98,19 @@ export class SongsController {
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.MEMBER)
   @ApiOperation({ summary: 'Update a song (ADMIN)', description: 'At least one field. Replacement media must be READY and owned by you; unchanged current media may be retained. Replaced unreferenced assets are scheduled for cleanup in the same transaction.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: UpdateSongDto })
   @ApiResponse({ status: 200, type: SongDetailResponseDto, example: { ...songExample, lyrics: 'Amazing grace\nHow sweet the sound' } })
-  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateSongDto, @CurrentUser() user: UserResponseDto): Promise<SongDetailResponseDto> { return this.songs.update(id, dto, user.id); }
+  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateSongDto, @CurrentUser() user: UserResponseDto): Promise<SongDetailResponseDto> { return this.songs.update(id, dto, user); }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.ADMIN)
+  @Roles(Role.SUPER_ADMIN, Role.MEMBER)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete an unreferenced song (ADMIN)', description: 'Rejects songs present in playlists. Schedules detached tracked media for durable cleanup; does not delete remote files inside a database transaction.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 204, description: 'Song deleted and eligible media cleanup scheduled.' })
-  remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> { return this.songs.remove(id); }
+  remove(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<void> { return this.songs.remove(id, user); }
 }

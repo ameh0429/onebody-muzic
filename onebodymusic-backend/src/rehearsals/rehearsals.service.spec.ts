@@ -8,7 +8,7 @@ import { RehearsalsService } from './rehearsals.service';
 import { RehearsalPeriod } from './dto/list-rehearsals.dto';
 
 describe('RehearsalsService', () => {
-  const admin = { id: randomUUID(), role: Role.ADMIN, status: UserStatus.ACTIVE }; const member = { ...admin, role: Role.MEMBER };
+  const admin = { id: randomUUID(), role: Role.SUPER_ADMIN, status: UserStatus.ACTIVE }; const member = { ...admin, role: Role.MEMBER };
   const playlistId = randomUUID(); const rehearsalId = randomUUID(); const now = new Date('2026-11-09T12:00:00Z');
   const row = { id: rehearsalId, title: 'Practice', description: null, scheduledAt: now, playlistId, createdById: admin.id, createdAt: now, updatedAt: now, playlist: { id: playlistId, title: 'Sunday', publicationStatus: PlaylistPublicationStatus.PUBLISHED }, update: jest.fn(), destroy: jest.fn() };
   const rehearsals = { findByPk: jest.fn(), create: jest.fn(), findAndCountAll: jest.fn() }; const playlists = { findByPk: jest.fn() }; const users = { findByPk: jest.fn() }; const details = { findOne: jest.fn() }; const db = { transaction: jest.fn() }; const tx = { LOCK: Transaction.LOCK } as Transaction;

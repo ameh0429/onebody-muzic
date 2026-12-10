@@ -1,9 +1,13 @@
 import { Transform, Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { normalizeArtistName } from './create-artist.dto';
 
 export class ListArtistsDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  churchId?: string;
   @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 1000000 })
   @Type(() => Number)
   @IsInt()

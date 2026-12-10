@@ -40,7 +40,7 @@ export class NotificationsWorker implements OnApplicationBootstrap, BeforeApplic
         if (!row) return 0;
         const recipients = await db.query<{ endpoint: string; p256dh: string; auth: string }>(`SELECT s.endpoint,s.p256dh,s.auth FROM "PushSubscription" s JOIN "User" u ON u.id=s."userId"
           JOIN "NotificationPreference" p ON p."userId"=u.id WHERE u.id=:userId AND u.status='ACTIVE' AND p.push
-          AND s."createdAt" <= :createdAt AND (NOT :adminOnly OR u.role='ADMIN')
+          AND s."createdAt" <= :createdAt AND (NOT :adminOnly OR u.role='SUPER_ADMIN')
           AND (:kind NOT LIKE 'rehearsal-%' OR p.rehearsals) AND (:kind <> 'reminder' OR p.reminders)
           AND (:rehearsalId IS NULL OR EXISTS (SELECT 1 FROM "Rehearsal" r JOIN "Playlist" pl ON pl.id=r."playlistId" WHERE r.id=:rehearsalId AND pl."publicationStatus"='PUBLISHED' AND (:kind <> 'reminder' OR r."scheduledAt">now())))`,
           { type: QueryTypes.SELECT, transaction, replacements: { ...row } });

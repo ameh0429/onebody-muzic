@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsUrl, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUrl, IsUUID, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export function normalizeArtistName(value: string): string {
@@ -7,6 +7,10 @@ export function normalizeArtistName(value: string): string {
 }
 
 export class CreateArtistDto {
+  @ApiProperty({ format: 'uuid', description: 'Church that owns this artist.' })
+  @IsUUID()
+  churchId!: string;
+
   @ApiProperty({ example: 'Hillsong Worship', minLength: 1, maxLength: 200 })
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? normalizeArtistName(value) : value)
   @IsString()

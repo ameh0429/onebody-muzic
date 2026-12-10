@@ -1,10 +1,12 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { UniqueConstraintError } from 'sequelize';
-import { Church, ChurchMembership, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role, Song, User, UserStatus } from '../database/models';
+import { Church, ChurchMembership, ChurchMembershipRole, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role, Song, User, UserStatus } from '../database/models';
 import { CreateChurchDto, ChurchResponseDto } from './churches.dto';
 import { CloudinaryClient } from '../media/cloudinary.client';
 import { Sequelize } from 'sequelize-typescript';
+
+export interface ChurchMemberDto { id: string; name: string; email: string; role: ChurchMembershipRole }
 
 @Injectable()
 export class ChurchesService {
@@ -26,6 +28,25 @@ export class ChurchesService {
   async listAll(): Promise<ChurchResponseDto[]> {
     const churches = await this.churches.findAll({ order: [['name', 'ASC'], ['id', 'ASC']] });
     return this.toResponses(churches);
+  }
+
+  async listManaged(userId: string): Promise<ChurchResponseDto[]> {
+    const memberships = await this.memberships.findAll({ where: { userId, role: ChurchMembershipRole.CHURCH_ADMIN, status: ChurchMembershipStatus.ACTIVE }, include: [{ model: Church, as: 'church', required: true, where: { isArchived: false } }], order: [[{ model: Church, as: 'church' }, 'name', 'ASC']] });
+    return this.toResponses(memberships.map(m => m.church));
+  }
+
+  async listMembers(churchId: string): Promise<ChurchMemberDto[]> {
+    const memberships = await this.memberships.findAll({ where: { churchId, status: ChurchMembershipStatus.ACTIVE }, include: [{ model: User, as: 'user', required: true, attributes: ['id', 'name', 'email', 'status'] }], order: [[{ model: User, as: 'user' }, 'name', 'ASC']] });
+    return memberships.filter(m => m.user.status === UserStatus.ACTIVE).map(m => ({ id: m.user.id, name: m.user.name, email: m.user.email, role: m.role }));
+  }
+
+  async updateMembershipRole(churchId: string, userId: string, role: ChurchMembershipRole) {
+    return this.database.transaction(async transaction => {
+      const membership = await this.memberships.findOne({ where: { churchId, userId, status: ChurchMembershipStatus.ACTIVE }, include: [{ model: User, as: 'user', required: true }], transaction, lock: transaction.LOCK.UPDATE });
+      if (!membership || membership.user.status !== UserStatus.ACTIVE) throw new NotFoundException('Active church membership not found');
+      await membership.update({ role }, { transaction });
+      return { churchId, userId, role };
+    });
   }
 
   private async toResponses(churches: Church[], userId?: string): Promise<ChurchResponseDto[]> {

@@ -17,7 +17,7 @@ const prerequisites: Record<LibraryKind, string> = {
 export function DeleteLibraryItem({ kind, id, title }: { kind: LibraryKind; id: string; title: string }) {
   const { user } = useAuth(); const player = usePlayer(); const navigate = useNavigate();
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  if (user?.role !== 'ADMIN') return null;
+  if (user?.role !== 'SUPER_ADMIN' && !user?.isChurchAdmin) return null;
   const singular = kind.slice(0, -1); const path = `/${kind}/${id}`;
   async function remove() {
     if (busy || !window.confirm(`Delete ${singular} “${title}”? This cannot be undone.\n\n${prerequisites[kind]}`)) return;

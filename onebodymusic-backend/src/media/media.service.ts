@@ -1,8 +1,8 @@
 import { CloudinaryOperationError, MediaOperationException } from './errors/media-operation.error';
-import { BadGatewayException, ConflictException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Transaction } from 'sequelize';
 import { randomUUID } from 'node:crypto';
-import { MediaAsset, MediaKind, MediaStatus } from '../database/models';
+import { ChurchMembership, ChurchMembershipRole, ChurchMembershipStatus, MediaAsset, MediaKind, MediaStatus, Role } from '../database/models';
 import { CloudinaryClient } from './cloudinary.client';
 import { FileInspector } from './file-inspector';
 import { MediaRepository } from './media.repository';
@@ -14,7 +14,8 @@ export class MediaService {
   private readonly logger = new Logger(MediaService.name);
   constructor(private readonly repository: MediaRepository, private readonly cloudinary: CloudinaryClient, private readonly inspector: FileInspector) {}
 
-  async upload(file: Express.Multer.File | undefined, kind: MediaKind, ownerId: string, destination?: ImageFolder | 'profiles'): Promise<MediaResponseDto> {
+  async upload(file: Express.Multer.File | undefined, kind: MediaKind, ownerId: string, destination?: ImageFolder | 'profiles', role?: Role): Promise<MediaResponseDto> {
+    await this.assertMediaAdmin(ownerId, destination, role);
     if (!this.cloudinary.configured()) throw new ServiceUnavailableException('Cloudinary media is not configured');
     const inspection = await this.inspector.inspect(file, kind);
     const id = randomUUID(); const folder = `onebodymusic/${kind === MediaKind.AUDIO ? 'audio' : destination}`;
@@ -54,10 +55,11 @@ export class MediaService {
     }
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, actorId: string, role: Role): Promise<void> {
     if (!this.cloudinary.configured()) throw new ServiceUnavailableException('Cloudinary media is not configured');
     try {
       const prepared = await this.repository.locked(id, async (asset, transaction) => {
+        if (role !== Role.SUPER_ADMIN && asset.uploadedById !== actorId) throw new NotFoundException('Media asset not found');
         if (asset.status === MediaStatus.DELETED) return false;
         if (await this.repository.referenced(asset, transaction)) throw new ConflictException('Media is referenced by library records');
         await asset.update({ status: MediaStatus.CLEANUP_PENDING }, { transaction });
@@ -104,6 +106,14 @@ export class MediaService {
   }
 
   scheduleUnreferenced(id: string, transaction: Transaction): Promise<void> { return this.repository.scheduleUnreferenced(id, transaction); }
+
+  private async assertMediaAdmin(ownerId: string, destination?: ImageFolder | 'profiles', role?: Role): Promise<void> {
+    if (role === Role.SUPER_ADMIN) return;
+    if (destination === 'churches') throw new ForbiddenException('Only a Super Admin can upload church logos');
+    if (await ChurchMembership.findOne({ where: { userId: ownerId, role: ChurchMembershipRole.CHURCH_ADMIN, status: ChurchMembershipStatus.ACTIVE }, attributes: ['id'] })) return;
+    // Super Admin is allowed by the controller; ordinary members never reach media upload routes.
+    throw new ForbiddenException('Church administrator access is required');
+  }
 
   private response(asset: MediaAsset): MediaResponseDto {
     return { id: asset.id, kind: asset.kind, status: asset.status, folder: asset.folder, publicId: asset.publicId, resourceType: asset.resourceType, deliveryType: asset.deliveryType, format: asset.format, mimeType: asset.mimeType, bytes: asset.bytes, duration: asset.duration, width: asset.width, height: asset.height, url: this.cloudinary.imageUrl(asset), createdAt: asset.createdAt.toISOString() };

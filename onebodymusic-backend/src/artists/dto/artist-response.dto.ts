@@ -3,6 +3,8 @@ import { ApiProperty } from '@nestjs/swagger';
 export class ArtistResponseDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
+  @ApiProperty({ format: 'uuid' })
+  churchId!: string;
   @ApiProperty({ example: 'Hillsong Worship' })
   name!: string;
   @ApiProperty({ type: String, nullable: true, example: 'Church worship music collective.' })
