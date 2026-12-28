@@ -108,10 +108,13 @@ export class MediaService {
   scheduleUnreferenced(id: string, transaction: Transaction): Promise<void> { return this.repository.scheduleUnreferenced(id, transaction); }
 
   private async assertMediaAdmin(ownerId: string, destination?: ImageFolder | 'profiles', role?: Role): Promise<void> {
+    // Profile uploads are scoped to the authenticated user's own profile by
+    // ProfilePictureController/ProfilePictureService. They do not grant access
+    // to church or library media, so every active account may upload its own.
+    if (destination === 'profiles') return;
     if (role === Role.SUPER_ADMIN) return;
     if (destination === 'churches') throw new ForbiddenException('Only a Super Admin can upload church logos');
     if (await ChurchMembership.findOne({ where: { userId: ownerId, role: ChurchMembershipRole.CHURCH_ADMIN, status: ChurchMembershipStatus.ACTIVE }, attributes: ['id'] })) return;
-    // Super Admin is allowed by the controller; ordinary members never reach media upload routes.
     throw new ForbiddenException('Church administrator access is required');
   }
 
