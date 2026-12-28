@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PlaylistPublicationStatus, PlaylistType } from '../../database/models';
 
@@ -22,4 +22,8 @@ export class CreatePlaylistDto {
   @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @IsEnum(PlaylistPublicationStatus)
   publicationStatus?: PlaylistPublicationStatus;
+  @ApiPropertyOptional({ format: 'uuid', description: 'Required for REHEARSAL playlists. Church admins may select only a church they administer.' })
+  @IsOptional()
+  @IsUUID()
+  churchId?: string;
 }

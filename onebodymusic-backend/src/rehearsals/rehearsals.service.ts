@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectConnection, InjectModel } from '@nestjs/sequelize';
 import { ForeignKeyConstraintError, Op, Transaction, WhereOptions } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
-import { Playlist, PlaylistPublicationStatus, PlaylistType, Rehearsal, Role, User, UserStatus } from '../database/models';
+import { ChurchMembership, ChurchMembershipRole, ChurchMembershipStatus, Playlist, PlaylistPublicationStatus, PlaylistType, Rehearsal, Role, User, UserStatus } from '../database/models';
 import { UserResponseDto } from '../auth/dto/user-response.dto';
 import { PlaylistsService } from '../playlists/playlists.service';
 import { CreateRehearsalDto } from './dto/create-rehearsal.dto';
@@ -17,7 +17,7 @@ export class RehearsalsService {
 
   create(dto: CreateRehearsalDto, actor: Actor): Promise<RehearsalDetailResponseDto> {
     return this.write(actor, async (fresh, transaction) => {
-      await this.validatePlaylist(dto.playlistId, transaction);
+      await this.managedPlaylist(dto.playlistId, fresh, transaction);
       const rehearsal = await this.rehearsals.create({ title: dto.title, description: dto.description ?? null, scheduledAt: this.date(dto.scheduledAt), playlistId: dto.playlistId, createdById: fresh.id }, { transaction });
       return this.detail(rehearsal.id, fresh, transaction);
     });
@@ -25,7 +25,7 @@ export class RehearsalsService {
   async list(query: ListRehearsalsDto, actor: Actor): Promise<RehearsalsPageDto> {
     this.active(actor); const where: WhereOptions<Rehearsal> = {}; const now = new Date();
     if (query.period) where.scheduledAt = query.period === RehearsalPeriod.UPCOMING ? { [Op.gte]: now } : { [Op.lt]: now };
-    const { rows, count } = await this.rehearsals.findAndCountAll({ where, include: [this.visiblePlaylist(actor)], limit: query.limit, offset: (query.page - 1) * query.limit, order: [['scheduledAt', query.period === RehearsalPeriod.PAST ? 'DESC' : 'ASC'], ['id', 'ASC']] });
+    const { rows, count } = await this.rehearsals.findAndCountAll({ where, include: [await this.visiblePlaylist(actor)], limit: query.limit, offset: (query.page - 1) * query.limit, order: [['scheduledAt', query.period === RehearsalPeriod.PAST ? 'DESC' : 'ASC'], ['id', 'ASC']] });
     return { data: rows.map((row) => this.response(row)), page: query.page, limit: query.limit, total: count, totalPages: Math.ceil(count / query.limit) };
   }
   findOne(id: string, actor: Actor): Promise<RehearsalDetailResponseDto> {
@@ -36,7 +36,8 @@ export class RehearsalsService {
     if (!Object.keys(dto).length) throw new BadRequestException('Provide at least one rehearsal field');
     return this.write(actor, async (fresh, transaction) => {
       const rehearsal = await this.locked(id, transaction);
-      await this.validatePlaylist(dto.playlistId ?? rehearsal.playlistId, transaction);
+      await this.managedPlaylist(rehearsal.playlistId, fresh, transaction);
+      await this.managedPlaylist(dto.playlistId ?? rehearsal.playlistId, fresh, transaction);
       const changes: { title?: string; description?: string | null; scheduledAt?: Date; playlistId?: string } = {};
       if (dto.title !== undefined) changes.title = dto.title;
       if (dto.description !== undefined) changes.description = dto.description;
@@ -46,34 +47,42 @@ export class RehearsalsService {
     });
   }
   remove(id: string, actor: Actor): Promise<void> {
-    return this.write(actor, async (_fresh, transaction) => { const rehearsal = await this.locked(id, transaction); await rehearsal.destroy({ transaction }); });
+    return this.write(actor, async (fresh, transaction) => { const rehearsal = await this.locked(id, transaction); await this.managedPlaylist(rehearsal.playlistId, fresh, transaction); await rehearsal.destroy({ transaction }); });
   }
   private active(actor: Actor): void { if (actor.status !== UserStatus.ACTIVE) throw new ForbiddenException('Active account required'); }
-  private admin(actor: Actor): void { this.active(actor); if (actor.role !== Role.SUPER_ADMIN) throw new ForbiddenException('Administrator required'); }
   private date(value: string): Date { const date = new Date(value); if (!Number.isFinite(date.getTime())) throw new BadRequestException('Invalid scheduledAt timestamp'); return date; }
-  private visiblePlaylist(actor: Actor) {
-    return { model: Playlist, as: 'playlist', required: true, attributes: ['id', 'title', 'publicationStatus'], where: { type: PlaylistType.REHEARSAL, ...(actor.role === Role.SUPER_ADMIN ? {} : { publicationStatus: PlaylistPublicationStatus.PUBLISHED }) } };
+  private async visiblePlaylist(actor: Actor) {
+    if (actor.role === Role.SUPER_ADMIN) return { model: Playlist, as: 'playlist', required: true, attributes: ['id', 'title', 'publicationStatus', 'churchId'], where: { type: PlaylistType.REHEARSAL } };
+    const memberships = await ChurchMembership.findAll({ where: { userId: actor.id, status: ChurchMembershipStatus.ACTIVE }, attributes: ['churchId', 'role'] });
+    const churchIds = [...new Set(memberships.map(membership => membership.churchId))];
+    const managedIds = memberships.filter(membership => membership.role === ChurchMembershipRole.CHURCH_ADMIN).map(membership => membership.churchId);
+    return { model: Playlist, as: 'playlist', required: true, attributes: ['id', 'title', 'publicationStatus', 'churchId'], where: { type: PlaylistType.REHEARSAL, churchId: { [Op.in]: churchIds }, [Op.or]: [ { publicationStatus: PlaylistPublicationStatus.PUBLISHED }, ...(managedIds.length ? [{ churchId: { [Op.in]: managedIds } }] : []) ] } };
   }
   private async detail(id: string, actor: Actor, transaction: Transaction): Promise<RehearsalDetailResponseDto> {
     this.active(actor);
-    const row = await this.rehearsals.findByPk(id, { include: [this.visiblePlaylist(actor)], transaction });
+    const row = await this.rehearsals.findByPk(id, { include: [await this.visiblePlaylist(actor)], transaction });
     if (!row) throw new NotFoundException('Rehearsal not found or unavailable');
     return { ...this.response(row), playlist: await this.playlistDetails.findOne(row.playlistId, actor, transaction) };
   }
-  private async validatePlaylist(id: string, transaction: Transaction): Promise<void> {
+  private async managedPlaylist(id: string, actor: Actor, transaction: Transaction): Promise<Playlist> {
     const playlist = await this.playlists.findByPk(id, { transaction, lock: transaction.LOCK.SHARE });
     if (!playlist) throw new NotFoundException('Playlist not found');
     if (playlist.type !== PlaylistType.REHEARSAL) throw new BadRequestException('Rehearsals require a REHEARSAL playlist');
+    if (actor.role !== Role.SUPER_ADMIN) {
+      const membership = playlist.churchId && await ChurchMembership.findOne({ where: { churchId: playlist.churchId, userId: actor.id, role: ChurchMembershipRole.CHURCH_ADMIN, status: ChurchMembershipStatus.ACTIVE }, attributes: ['id'], transaction, lock: transaction.LOCK.SHARE });
+      if (!membership) throw new ForbiddenException('Church administrator access is required for this rehearsal playlist');
+    }
+    return playlist;
   }
   private async locked(id: string, transaction: Transaction): Promise<Rehearsal> {
     const row = await this.rehearsals.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE }); if (!row) throw new NotFoundException('Rehearsal not found'); return row;
   }
   private async write<T>(actor: Actor, work: (fresh: Actor, transaction: Transaction) => Promise<T>): Promise<T> {
-    this.admin(actor);
+    this.active(actor);
     try {
       return await this.database.transaction(async (transaction) => {
         const fresh = await this.users.findByPk(actor.id, { attributes: ['id', 'role', 'status'], transaction, lock: transaction.LOCK.SHARE });
-        if (!fresh) throw new ForbiddenException('Account unavailable'); this.admin(fresh); return work(fresh, transaction);
+        if (!fresh) throw new ForbiddenException('Account unavailable'); this.active(fresh); return work(fresh, transaction);
       });
     } catch (error: unknown) { if (error instanceof ForeignKeyConstraintError) throw new ConflictException('Rehearsal reference changed; refresh and retry'); throw error; }
   }
