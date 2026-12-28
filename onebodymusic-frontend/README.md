@@ -64,7 +64,7 @@ src/
     dashboard/             Recent songs and upcoming rehearsals
     library/               Songs, artists, albums, details, lyrics, audio playback
     playlists/             Personal/rehearsal sets, metadata, ordered song controls
-    rehearsals/            Published schedule and ordered setlists; admin scheduling
+    rehearsals/            Church-scoped schedules and ordered setlists
     profile/               Own-name updates and account access
     admin/                 Member approval/status/roles, artist/album/audio creation
   lib/                     Axios, typed API models, TanStack Query, API unit tests
@@ -88,7 +88,7 @@ tsconfig.json              Strict TypeScript and unused-code checks
 | Artists / details | `/artists`, `/artists/:id` | Active accounts |
 | Albums / details | `/albums`, `/albums/:id` | Active accounts |
 | Playlists / details | `/playlists`, `/playlists/:id` | Backend enforces ownership/publication |
-| Rehearsals / setlist | `/rehearsals`, `/rehearsals/:id` | Published for members; all for admins |
+| Rehearsals / setlist | `/rehearsals`, `/rehearsals/:id` | Published for church members; drafts for that church's admins and super admins |
 | Profile | `/profile` | Active accounts |
 | Admin dashboard | `/admin` | ADMIN |
 | Admin music upload | `/admin/upload` | ADMIN |
@@ -123,7 +123,9 @@ required; artwork loads lazily when supplied by the backend.
   playlist-picker searches are submitted explicitly. Query requests support abort
   signals, use a 60-second stale time, and do not automatically retry failures.
 - Registration never sends role/status. Members can create PERSONAL playlists;
-  only admins create and publish REHEARSAL sets. Reordering sends the complete
+  church admins create and publish REHEARSAL sets for their managed churches,
+  while super admins can manage all churches. Rehearsal set songs are church-scoped.
+  Reordering sends the complete
   permutation to the backend's transactional endpoint. Deleting a playlist keeps
   library songs. Backend reference conflicts are surfaced in the interface.
 - Admins can approve, suspend, reactivate and change other accounts' roles. Own

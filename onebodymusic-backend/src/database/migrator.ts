@@ -5,6 +5,7 @@ import { up as externalMusicUp, down as externalMusicDown } from './migrations/0
 import { up as churchLogoMediaUp, down as churchLogoMediaDown } from './migrations/018-church-logo-media-folder';
 import { up as churchCatalogsUp, down as churchCatalogsDown } from './migrations/019-church-catalogs-and-scoped-roles';
 import { up as registrationNotificationsUp, down as registrationNotificationsDown } from './migrations/020-registration-notification-super-admin';
+import { up as churchRehearsalsUp, down as churchRehearsalsDown } from './migrations/021-church-rehearsals';
 import { up as emailUp, down as emailDown } from './migrations/013-email-notifications';
 import { up as notificationsUp, down as notificationsDown } from './migrations/012-notifications';
 import { up as featuredUp, down as featuredDown } from './migrations/011-song-featured-artists';
@@ -76,7 +77,8 @@ export function createMigrator(database: Sequelize): Umzug<Sequelize> {
       { name: '017-external-music-links', up: ({ context }) => externalMusicUp(context), down: ({ context }) => externalMusicDown(context) },
       { name: '018-church-logo-media-folder', up: ({ context }) => churchLogoMediaUp(context), down: ({ context }) => churchLogoMediaDown(context) },
       { name: '019-church-catalogs-and-scoped-roles', up: ({ context }) => churchCatalogsUp(context), down: ({ context }) => churchCatalogsDown(context) },
-      { name: '020-registration-notification-super-admin', up: ({ context }) => registrationNotificationsUp(context), down: ({ context }) => registrationNotificationsDown(context) }],
+      { name: '020-registration-notification-super-admin', up: ({ context }) => registrationNotificationsUp(context), down: ({ context }) => registrationNotificationsDown(context) },
+      { name: '021-church-rehearsals', up: ({ context }) => churchRehearsalsUp(context), down: ({ context }) => churchRehearsalsDown(context) }],
     storage: new SequelizeStorage({ sequelize: database, tableName: 'SequelizeMeta' }),
     logger: undefined,
   });

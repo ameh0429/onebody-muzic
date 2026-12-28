@@ -764,16 +764,22 @@ Service/HTTP tests in `npm test` cover storing, reading, preserving, clearing, i
 
 Run `npm run db:migrate` before starting the updated application. Migration
 `007-playlist-publication` adds `publicationStatus` (`DRAFT` / `PUBLISHED`),
-visibility indexing, and a constraint keeping personal playlists private. Existing
-playlists default to `DRAFT`; rehearsal playlists must be explicitly published.
+and migration `021-church-rehearsals` adds church ownership for rehearsal sets.
+Legacy rehearsal playlists are assigned to the OnebodyMusic default church; song
+entries from other churches are removed from those sets, while the songs remain
+in their library. Personal playlists remain private and unscoped.
 This application uses Sequelize, including transactions for playlist writes.
 
 All eight playlist endpoints under `/api/v1/playlists` require a JWT from login.
 Use **Authorize** at `/api/docs` to try them. Members and administrators can manage
 their own PERSONAL playlists. Personal playlists are private to their owner,
-including against other administrators. Any active administrator can manage
-REHEARSAL playlists. Members can read published rehearsal playlists but cannot
-modify them. Draft rehearsals are visible only to administrators.
+including against other administrators. Super admins can manage rehearsal
+playlists across churches. A church admin can create, edit, publish and delete
+rehearsal playlists only in churches where they have an active CHURCH_ADMIN
+membership. Rehearsal playlists can contain songs only from their own church.
+Members can read published rehearsal playlists for churches they belong to but
+cannot modify them. Draft sets are visible to the super admin and the admins of
+their church.
 
 Create a personal playlist with `POST /api/v1/playlists`:
 
@@ -781,10 +787,10 @@ Create a personal playlist with `POST /api/v1/playlists`:
 { "title": "My practice", "type": "PERSONAL", "description": "Weekly practice" }
 ```
 
-An administrator can create a rehearsal playlist with:
+An administrator must select a church when creating a rehearsal playlist:
 
 ```json
-{ "title": "Sunday worship", "type": "REHEARSAL", "publicationStatus": "DRAFT" }
+{ "title": "Sunday worship", "type": "REHEARSAL", "churchId": "<church-uuid>", "publicationStatus": "DRAFT" }
 ```
 
 Publish or unpublish using `PATCH /api/v1/playlists/:id` with
@@ -824,10 +830,12 @@ publication, pagination, batch validation, duplicate races, ordering and deletio
 
 ## Rehearsals
 
-The Rehearsals module uses the existing database schema. Apply pending migrations
-with `npm run db:migrate`, then start the server normally. All endpoints require
-an active account and JWT; write operations require ADMIN in both guards and the
-service. Try the **Rehearsals** tag at `/api/docs` after using **Authorize**.
+Apply pending migrations with `npm run db:migrate`, then start the server normally.
+All endpoints require an active account and JWT. Super admins can manage rehearsals
+for any church; a church admin can manage rehearsals linked to a rehearsal playlist
+in a church they administer. Members see published rehearsals in churches where
+they have active membership. Try the **Rehearsals** tag at `/api/docs` after using
+**Authorize**.
 
 Create with `POST /api/v1/rehearsals`:
 

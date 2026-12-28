@@ -23,13 +23,13 @@ import { PlaylistDetailResponseDto, PlaylistsPageDto } from './dto/playlist-resp
 export class PlaylistsController {
   constructor(private readonly playlists: PlaylistsService) {}
   @Post()
-  @ApiOperation({ summary: 'Create a personal or rehearsal playlist', description: 'Members create their own PERSONAL playlists. Only ADMINs create REHEARSAL playlists; these default to DRAFT. Owner is assigned from authentication.' })
+  @ApiOperation({ summary: 'Create a personal or church rehearsal playlist', description: 'Members create their own PERSONAL playlists. Super admins and church admins create REHEARSAL playlists for a church they administer; these default to DRAFT.' })
   @ApiBody({ type: CreatePlaylistDto })
   @ApiResponse({ status: 201, type: PlaylistDetailResponseDto })
   create(@Body() dto: CreatePlaylistDto, @CurrentUser() user: UserResponseDto): Promise<PlaylistDetailResponseDto> { return this.playlists.create(dto, user); }
 
   @Get()
-  @ApiOperation({ summary: 'List visible playlists', description: 'Own PERSONAL playlists plus published REHEARSAL playlists. ADMINs also see draft rehearsal playlists, but other users personal playlists stay private. Pagination totals obey visibility.' })
+  @ApiOperation({ summary: 'List visible playlists', description: 'Own PERSONAL playlists plus published REHEARSAL playlists in joined churches. Super admins see all rehearsals; church admins also see drafts in their managed churches.' })
   @ApiResponse({ status: 200, type: PlaylistsPageDto })
   list(@Query() query: ListPlaylistsDto, @CurrentUser() user: UserResponseDto): Promise<PlaylistsPageDto> { return this.playlists.list(query, user); }
 
@@ -40,7 +40,7 @@ export class PlaylistsController {
   findOne(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<PlaylistDetailResponseDto> { return this.playlists.findOne(id, user); }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update metadata or publish/unpublish a rehearsal playlist', description: 'Personal owner only; any ADMIN may manage rehearsal playlists. Type and owner cannot change. publicationStatus is allowed only on rehearsals.' })
+  @ApiOperation({ summary: 'Update metadata or publish/unpublish a rehearsal playlist', description: 'Personal owner only; super admins and church admins may manage rehearsal playlists in their scope.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: UpdatePlaylistDto })
   @ApiResponse({ status: 200, type: PlaylistDetailResponseDto })
@@ -48,13 +48,13 @@ export class PlaylistsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Delete an authorized playlist', description: 'Owner only for personal playlists; ADMIN only for rehearsals. A rehearsal-event reference prevents deletion. Deletes join entries, never songs or media.' })
+  @ApiOperation({ summary: 'Delete an authorized playlist', description: 'Owner only for personal playlists; super admins and the church admin for its church may delete rehearsal playlists. A rehearsal reference prevents deletion.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiResponse({ status: 204, description: 'Playlist and its join entries deleted.' })
   remove(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: UserResponseDto): Promise<void> { return this.playlists.remove(id, user); }
 
   @Post(':id/songs')
-  @ApiOperation({ summary: 'Append existing songs in request order', description: '1–100 UUIDs per request, up to 1000 songs per playlist. Duplicate or missing IDs reject the entire batch. Ownership/rehearsal permissions are enforced in the service.' })
+  @ApiOperation({ summary: 'Append existing songs in request order', description: '1–100 UUIDs per request, up to 1000 songs per playlist. Rehearsal playlists accept songs only from their church. Duplicate or missing IDs reject the entire batch.' })
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiBody({ type: AddPlaylistSongsDto })
   @ApiResponse({ status: 201, type: PlaylistDetailResponseDto })

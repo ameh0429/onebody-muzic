@@ -24,6 +24,7 @@ export class Church extends Model<InferAttributes<Church>, InferCreationAttribut
   @Column(DataType.DATE(3)) declare createdAt: CreationOptional<Date>;
   @Column(DataType.DATE(3)) declare updatedAt: CreationOptional<Date>;
   @HasMany(() => Song, 'churchId') declare songs: NonAttribute<Song[]>;
+  @HasMany(() => Playlist, 'churchId') declare playlists: NonAttribute<Playlist[]>;
   @HasMany(() => ChurchMembership, 'churchId') declare memberships: NonAttribute<ChurchMembership[]>;
 }
 
@@ -308,7 +309,7 @@ export class Song extends Model<InferAttributes<Song>, InferCreationAttributes<S
   declare playlistSongs: NonAttribute<PlaylistSong[]>;
 }
 
-@Table({ tableName: 'Playlist', timestamps: true, indexes: [{ name: 'Playlist_createdById_type_idx', fields: ['createdById', 'type'], unique: false }, { name: 'Playlist_type_createdAt_idx', fields: ['type', 'createdAt'], unique: false }] })
+@Table({ tableName: 'Playlist', timestamps: true, indexes: [{ name: 'Playlist_createdById_type_idx', fields: ['createdById', 'type'], unique: false }, { name: 'Playlist_type_createdAt_idx', fields: ['type', 'createdAt'], unique: false }, { name: 'Playlist_churchId_type_createdAt_idx', fields: ['churchId', 'type', 'createdAt'], unique: false }] })
 export class Playlist extends Model<InferAttributes<Playlist>, InferCreationAttributes<Playlist>> {
   @PrimaryKey
   @Default(literal('gen_random_uuid()'))
@@ -333,10 +334,18 @@ export class Playlist extends Model<InferAttributes<Playlist>, InferCreationAttr
   @Column(DataType.ENUM(...Object.values(PlaylistPublicationStatus)))
   declare publicationStatus: CreationOptional<PlaylistPublicationStatus>;
 
+  @ForeignKey(() => Church)
+  @AllowNull(true)
+  @Column(DataType.UUID)
+  declare churchId: string | null;
+
   @ForeignKey(() => User)
   @AllowNull(false)
   @Column(DataType.UUID)
   declare createdById: string;
+
+  @BelongsTo(() => Church, { foreignKey: 'churchId', onDelete: 'RESTRICT', onUpdate: 'CASCADE' })
+  declare church: NonAttribute<Church | null>;
 
   @Column(DataType.DATE(3))
   declare createdAt: CreationOptional<Date>;

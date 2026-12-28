@@ -13,6 +13,8 @@ export class PlaylistResponseDto {
   type!: PlaylistType;
   @ApiProperty({ enum: PlaylistPublicationStatus })
   publicationStatus!: PlaylistPublicationStatus;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  churchId!: string | null;
   @ApiProperty({ format: 'uuid' })
   createdById!: string;
   @ApiProperty({ example: 5 })
